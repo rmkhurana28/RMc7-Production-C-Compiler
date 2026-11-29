@@ -767,7 +767,7 @@ vector<Token> Lexer::handleDefine(vector<Token>& tokens , Token& currToken , siz
             
 
             // single hash case, convert arg to string
-            if(configHelper.tokList[i].type == OP_HASH && indexOfStringIfExist(configHelper.args , configHelper.tokList[i+1].data) != -1){
+            if(configHelper.tokList[i].type == OP_HASH && i + 1 < configHelper.tokList.size() && indexOfStringIfExist(configHelper.args , configHelper.tokList[i+1].data) != -1){
                 
 
                 // index of parameter needs to be replaced and also converted to string
@@ -804,7 +804,7 @@ vector<Token> Lexer::handleDefine(vector<Token>& tokens , Token& currToken , siz
 
                 continue;
             } else {
-                if(configHelper.tokList[i+1].type == OP_HASH && configHelper.tokList[i+2].type == OP_HASH){
+                if(i + 2 < configHelper.tokList.size() && configHelper.tokList[i+1].type == OP_HASH && configHelper.tokList[i+2].type == OP_HASH){
                     // next token is ##, hence current token and the next token after ## will be merged
 
                     /*
