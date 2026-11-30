@@ -1089,7 +1089,7 @@ vector<Token> Lexer::handleMacroIf(vector<Token>& parentTokens , size_t& evaluat
 
     // ifStackCount++;    
 
-    // int nestedLevel = 0;
+    int currNestedLevel = 0;
 
     vector<Token> retVector;
 
@@ -1110,14 +1110,28 @@ vector<Token> Lexer::handleMacroIf(vector<Token>& parentTokens , size_t& evaluat
         */
 
         // keep adding tokens till #elif or #else or #endif
-        while(currIndex < parentTokens.size() && parentTokens[currIndex].type != PREP_ELSE && parentTokens[currIndex].type != PREP_ENDIF && parentTokens[currIndex].type != PREP_ELIF){
+        while(currIndex < parentTokens.size() && (currNestedLevel != 0 || (parentTokens[currIndex].type != PREP_ELSE && parentTokens[currIndex].type != PREP_ENDIF && parentTokens[currIndex].type != PREP_ELIF))){
+
+            // nested level increasing if token is #if or #ifdef or #ifndef
+            if(parentTokens[currIndex].type == PREP_IF || parentTokens[currIndex].type == PREP_IFDEF || parentTokens[currIndex].type == PREP_IFNDEF) currNestedLevel++;
+                            
+            // nested level decreases if token is #endif
+            if(parentTokens[currIndex].type == PREP_ENDIF) currNestedLevel--;
+            
             retVector.push_back(parentTokens[currIndex++]);            
         }        
 
         retVector.pop_back(); // remove the extra #token that was added        
 
         // now, skip all tokens till #endif
-        while(currIndex < parentTokens.size() && parentTokens[currIndex].type != PREP_ENDIF){
+        while(currIndex < parentTokens.size() && (currNestedLevel != 0 || parentTokens[currIndex].type != PREP_ENDIF)){
+
+            // nested level increasing if token is #if or #ifdef or #ifndef
+            if(parentTokens[currIndex].type == PREP_IF || parentTokens[currIndex].type == PREP_IFDEF || parentTokens[currIndex].type == PREP_IFNDEF) currNestedLevel++;
+                            
+            // nested level decreases if token is #endif
+            if(parentTokens[currIndex].type == PREP_ENDIF) currNestedLevel--;
+
             currIndex++;      
         }
 
@@ -1136,7 +1150,14 @@ vector<Token> Lexer::handleMacroIf(vector<Token>& parentTokens , size_t& evaluat
 
         comeBack:
 
-        while(currIndex < parentTokens.size() && parentTokens[currIndex].type != PREP_ELSE && parentTokens[currIndex].type != PREP_ENDIF && parentTokens[currIndex].type != PREP_ELIF){
+        while(currIndex < parentTokens.size() && (currNestedLevel != 0 || (parentTokens[currIndex].type != PREP_ELSE && parentTokens[currIndex].type != PREP_ENDIF && parentTokens[currIndex].type != PREP_ELIF))){
+
+            // nested level increasing if token is #if or #ifdef or #ifndef
+            if(parentTokens[currIndex].type == PREP_IF || parentTokens[currIndex].type == PREP_IFDEF || parentTokens[currIndex].type == PREP_IFNDEF) currNestedLevel++;
+                            
+            // nested level decreases if token is #endif
+            if(parentTokens[currIndex].type == PREP_ENDIF) currNestedLevel--;
+
             currIndex++;          
         }
 
@@ -1149,14 +1170,28 @@ vector<Token> Lexer::handleMacroIf(vector<Token>& parentTokens , size_t& evaluat
                 // evaluate this block
 
                 // keep adding tokens till #elif or #else or #endif
-                while(currIndex < parentTokens.size() && parentTokens[currIndex].type != PREP_ELSE && parentTokens[currIndex].type != PREP_ENDIF && parentTokens[currIndex].type != PREP_ELIF){
+                while(currIndex < parentTokens.size() && (currNestedLevel != 0 || (parentTokens[currIndex].type != PREP_ELSE && parentTokens[currIndex].type != PREP_ENDIF && parentTokens[currIndex].type != PREP_ELIF))){
+
+                    // nested level increasing if token is #if or #ifdef or #ifndef
+                    if(parentTokens[currIndex].type == PREP_IF || parentTokens[currIndex].type == PREP_IFDEF || parentTokens[currIndex].type == PREP_IFNDEF) currNestedLevel++;
+
+                    // nested level decreases if token is #endif
+                    if(parentTokens[currIndex].type == PREP_ENDIF) currNestedLevel--;
+
                     retVector.push_back(parentTokens[currIndex++]);            
                 }        
             
                 retVector.pop_back(); // remove the extra #token that was added  
 
                 // now, skip all tokens till #endif
-                while(currIndex < parentTokens.size() && parentTokens[currIndex].type != PREP_ENDIF){
+                while(currIndex < parentTokens.size() && (currNestedLevel != 0 || parentTokens[currIndex].type != PREP_ENDIF)){
+
+                    // nested level increasing if token is #if or #ifdef or #ifndef
+                    if(parentTokens[currIndex].type == PREP_IF || parentTokens[currIndex].type == PREP_IFDEF || parentTokens[currIndex].type == PREP_IFNDEF) currNestedLevel++;
+
+                    // nested level decreases if token is #endif
+                    if(parentTokens[currIndex].type == PREP_ENDIF) currNestedLevel--;
+
                     currIndex++;      
                 }
             
@@ -1174,7 +1209,14 @@ vector<Token> Lexer::handleMacroIf(vector<Token>& parentTokens , size_t& evaluat
         else if(currIndex < parentTokens.size() && parentTokens[currIndex].type == PREP_ELSE){
             currIndex++;
 
-            while(currIndex < parentTokens.size() && parentTokens[currIndex].type != PREP_ENDIF){
+            while(currIndex < parentTokens.size() && (currNestedLevel != 0 || parentTokens[currIndex].type != PREP_ENDIF)){
+
+                // nested level increasing if token is #if or #ifdef or #ifndef
+                if(parentTokens[currIndex].type == PREP_IF || parentTokens[currIndex].type == PREP_IFDEF || parentTokens[currIndex].type == PREP_IFNDEF) currNestedLevel++;
+
+                // nested level decreases if token is #endif
+                if(parentTokens[currIndex].type == PREP_ENDIF) currNestedLevel--;
+
                 retVector.push_back(parentTokens[currIndex++]);                            
             }
 
