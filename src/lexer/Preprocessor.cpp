@@ -598,10 +598,16 @@ vector<Token> Lexer::startPreprocessing(vector<Token>& tokens){
             evaluated += 3;
             goto canContinueAgain;
         }
-        else if(evaluated+1 < tokens.size() && tokens[evaluated+1].type == PREP_IFDEF) { // #ifdef case 
+        else if(evaluated+1 < tokens.size() && tokens[evaluated+1].type == PREP_IFDEF ||
+                evaluated+1 < tokens.size() && tokens[evaluated+1].type == PREP_IF ||
+                evaluated+1 < tokens.size() && tokens[evaluated+1].type == PREP_IFNDEF ) { // #if / #ifdef / #ifndef case 
             // 
 
-            handleMacroIf(tokens , evaluated , evaluated+2);
+            vector<Token> mySecondArray = handleMacroIf(tokens , evaluated , evaluated+2);
+            addSecondAfterFirstVector(processedTokens,mySecondArray);
+            tokenCount += mySecondArray.size();
+
+            goto canContinueAgain;
 
         }
         else {
@@ -639,7 +645,7 @@ vector<Token> Lexer::startPreprocessing(vector<Token>& tokens){
 
 vector<Token> Lexer::handleDefine(vector<Token>& tokens , Token& currToken , size_t& evaluated){
 
-    cout << "Handle define called\n";
+    // cout << "Handle define called\n";
 
     vector<Token> retVector;
 
@@ -1074,29 +1080,128 @@ TokenType Lexer::isCombinedStringValid(string mergedStr){
 }
 
 vector<Token> Lexer::handleMacroIf(vector<Token>& parentTokens , size_t& evaluated , size_t currIndex){
+
+    cout << "HandleMacroIf called\n";
     
 
     // static counter to keep track of how many nested levels of if macro are we dealing with
-    static unsigned long ifStackCount = 0;
+    // static unsigned long ifStackCount = 0;
 
-    ifStackCount++;
+    // ifStackCount++;    
+
+    // int nestedLevel = 0;
 
     vector<Token> retVector;
 
-    if(defMap.count(parentTokens[currIndex].data) > 0){
-        // macro is defined
+    // parentTokens[evaluated].data = #
+    // parentTokens[evaluated+1].data = if or ifdef or ifndef
 
-        currIndex++; // skip the macro name
+    // parentTokens[currIndex].data = start of expr of if or macro name for ifdef/ifndef
 
-        while(currIndex < parentTokens.size() && parentTokens[currIndex].type != PREP_ELSE && parentTokens[currIndex].type != PREP_ENDIF){
-            retVector.push_back(parentTokens[currIndex++]);
+    if( (parentTokens[evaluated+1].type == PREP_IF && evaluateIfExpr(parentTokens , currIndex)) || // true if PREP is #if and expr returns true
+        (parentTokens[evaluated+1].type == PREP_IFDEF && (defMap.count(parentTokens[currIndex].data) > 0 || funcDefMap.count(parentTokens[currIndex].data) > 0)) || // true if PREP is #ifdef and  macro is defined
+        (parentTokens[evaluated+1].type == PREP_IFNDEF && (defMap.count(parentTokens[currIndex].data) == 0 && funcDefMap.count(parentTokens[currIndex].data) == 0))){ // true if PREP is #ifndef and macro is NOT defined        
+
+        if(parentTokens[evaluated+1].type != PREP_IF) currIndex++; // skip the macro name if it is ifdef or ifndef
+
+
+        /*
+            sequence control reaches here, it means the first cond of the #if or #ifdef or #ifndef is true, hence proceed accordingly
+        */
+
+        // keep adding tokens till #elif or #else or #endif
+        while(currIndex < parentTokens.size() && parentTokens[currIndex].type != PREP_ELSE && parentTokens[currIndex].type != PREP_ENDIF && parentTokens[currIndex].type != PREP_ELIF){
+            retVector.push_back(parentTokens[currIndex++]);            
+        }        
+
+        retVector.pop_back(); // remove the extra #token that was added        
+
+        // now, skip all tokens till #endif
+        while(currIndex < parentTokens.size() && parentTokens[currIndex].type != PREP_ENDIF){
+            currIndex++;      
         }
 
+        // set evaluated to the next token after #endif
+        evaluated = currIndex + 1;
+
+        // do preprocessing on the block 
         retVector = startPreprocessing(retVector);
+
+
     } else{
-        //
+        /*
+            here, this else means the first if cond was not true
+            so, now check if there is #elif or #else or it directly ends with #endif
+        */
+
+        comeBack:
+
+        while(currIndex < parentTokens.size() && parentTokens[currIndex].type != PREP_ELSE && parentTokens[currIndex].type != PREP_ENDIF && parentTokens[currIndex].type != PREP_ELIF){
+            currIndex++;          
+        }
+
+        if(currIndex < parentTokens.size() && parentTokens[currIndex].type == PREP_ELIF){
+            // check the cond and if it is true, evaluate this block, if not go back to finding the next #elif or #else or #endif
+
+            currIndex++; // set currIndex to first token of expr
+            
+            if(evaluateIfExpr(parentTokens , currIndex)){
+                // evaluate this block
+
+                // keep adding tokens till #elif or #else or #endif
+                while(currIndex < parentTokens.size() && parentTokens[currIndex].type != PREP_ELSE && parentTokens[currIndex].type != PREP_ENDIF && parentTokens[currIndex].type != PREP_ELIF){
+                    retVector.push_back(parentTokens[currIndex++]);            
+                }        
+            
+                retVector.pop_back(); // remove the extra #token that was added  
+
+                // now, skip all tokens till #endif
+                while(currIndex < parentTokens.size() && parentTokens[currIndex].type != PREP_ENDIF){
+                    currIndex++;      
+                }
+            
+                // set evaluated to the next token after #endif
+                evaluated = currIndex + 1;
+            
+                // do preprocessing on the block 
+                retVector = startPreprocessing(retVector);
+            } else{
+                // go back                
+
+                goto comeBack;
+            }
+        }
+        else if(currIndex < parentTokens.size() && parentTokens[currIndex].type == PREP_ELSE){
+            currIndex++;
+
+            while(currIndex < parentTokens.size() && parentTokens[currIndex].type != PREP_ENDIF){
+                retVector.push_back(parentTokens[currIndex++]);                            
+            }
+
+            retVector.pop_back(); // remove the extra #token that was added    
+
+            // set evaluated to the next token after #ifdef
+            evaluated = currIndex + 1;
+
+            // do preprocessing on the block 
+            retVector = startPreprocessing(retVector);
+        } else if (currIndex < parentTokens.size() && parentTokens[currIndex].type == PREP_ENDIF){
+            // set evaluated to the next token after #ifdef
+            evaluated = currIndex + 1;              
+        }
     }
 
     return retVector;
+}
+
+
+bool Lexer::evaluateIfExpr(vector<Token>& parentTokens , size_t& currIndex){
+    while(currIndex < parentTokens.size() && parentTokens[currIndex].line == parentTokens[currIndex-1].line){
+        currIndex++;
+    }
+
+    // evaluated = currIndex;
+
+    return true;
 }
 

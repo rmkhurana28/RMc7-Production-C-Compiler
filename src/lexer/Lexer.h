@@ -104,6 +104,8 @@ public:
 
     vector<Token> handleMacroIf(vector<Token>& parentTokens , size_t& evaluated , size_t currIndex);
 
+    bool evaluateIfExpr(vector<Token>& parentTokens , size_t& currIndex);
+
     bool isValuePartValid(vector<Token>& list);
 
     int indexOfStringIfExist(vector<string>& args , string value);

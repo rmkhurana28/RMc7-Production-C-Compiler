@@ -92,7 +92,14 @@ vector<Token> Lexer::startTokenization(){
         }
         
         if(c == ' ') this->skipWhiteSpaces(); // skip all white spaces
-        else if(isalpha(c) || c == '_') tokenList.push_back(this->evaluateAlphabetOrUnderScore());// a-z or A-Z or _
+        else if(isalpha(c) || c == '_') { // a-z or A-Z or _
+            Token tok = this->evaluateAlphabetOrUnderScore();
+            if(!tokenList.empty() && tokenList.back().type == OP_HASH && tokenList.back().line == tok.line) {
+                if(tok.type == KEYWORD_IF) tok.type = PREP_IF;
+                else if(tok.type == KEYWORD_ELSE) tok.type = PREP_ELSE;
+            }
+            tokenList.push_back(tok);
+        }
         else if(isdigit(c) || (c == '.' && this->lexerStack[this->lastAddedInLexerStackIndex].currentPos + 1 < this->lexerStack[this->lastAddedInLexerStackIndex].currentSource.length() && isdigit(this->getNextChar()))){ // 0-9 or .5
             tokenList.push_back(this->evaluateNumber());
         } else if(c == '\'') tokenList.push_back(this->evaluateSingleQuote()); // store 'W' in the token
