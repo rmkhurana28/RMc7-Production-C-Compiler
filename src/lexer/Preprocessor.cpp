@@ -1376,18 +1376,54 @@ long long Lexer::performEvaluation(vector<Token>& parentTokens , size_t& index ,
             if(!expectedStack.empty() && expectedStack.top() == RPAREN){
                 return left;
             } else{
-                cout << "Error\n";
+                cout << "Unexpected ) in preprocessor\n";
                 exit(1);
             }
         }
 
+        if(opTok.type == OP_COLON){
+            if(!expectedStack.empty() && expectedStack.top() == OP_COLON){
+                return left;
+            } else{
+                cout << "Unexpected : in preprocessor\n";
+                exit(1);
+            }
+        }
+
+        
+
         // get precedence of next operator
-        int nextPred = getPrecedenceCode(opTok);
+        int nextPred = getPrecedenceCode(opTok);        
 
         // if next precedence is less or equal, return left
         if(nextPred <= currPrecedence) {
             return left;
         } 
+
+        // add case for ternary here
+        if(opTok.type == OP_QUESTION){
+            index++;
+
+            expectedStack.push(OP_COLON);
+
+            // will stop at :
+            long long ifTrue = performEvaluation(parentTokens , index , 0);
+            
+            index++; // skip :
+            
+            expectedStack.pop();
+
+            long long ifFalse = performEvaluation(parentTokens , index , 0);
+
+
+            if(left){
+                left = ifTrue;
+            } else{
+                left = ifFalse;
+            }
+
+            return left;
+        }
 
         index++;
 
@@ -1398,6 +1434,8 @@ long long Lexer::performEvaluation(vector<Token>& parentTokens , size_t& index ,
     
     
     return left;
+
+
 }
 
 int Lexer::getPrecedenceCode(Token& myTok){
