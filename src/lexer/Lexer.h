@@ -106,6 +106,12 @@ public:
 
     bool evaluateIfExpr(vector<Token>& parentTokens , size_t& currIndex);
 
+    long long performEvaluation(vector<Token>& parentTokens , size_t& index , int currPrecedence);
+
+    int getPrecedenceCode(Token& myTok);
+
+    long long performCalculation(long long left , long long right , Token& opTok);
+
     void convertToInt(Token& victimTok);
 
     bool isValuePartValid(vector<Token>& list);

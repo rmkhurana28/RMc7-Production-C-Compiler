@@ -3,6 +3,7 @@
 #include <fstream>
 #include <sstream>
 #include <unordered_map>
+#include <stack>
 
 using namespace std;
 
@@ -1239,7 +1240,7 @@ vector<Token> Lexer::handleMacroIf(vector<Token>& parentTokens , size_t& evaluat
 
 bool Lexer::evaluateIfExpr(vector<Token>& parentTokens , size_t& currIndex){
 
-    bool elementNormalized = false;
+    // bool elementNormalized = false;
 
     size_t idx = currIndex;
     
@@ -1291,13 +1292,198 @@ bool Lexer::evaluateIfExpr(vector<Token>& parentTokens , size_t& currIndex){
         convertToInt(each);
     }
 
+    /*
+        so, now we have only integers and valid operators in the newTokens array
+
+        operators are in precendence order:
+        13) integers ( )
+        12) + - ! ~ (unary)
+        11) * / %
+        10) + -
+        09) >> <<
+        08) < <= > >=
+        07) == !=
+        06) &
+        05) ^
+        04) |
+        03) &&
+        02) ||
+        01) ? :
+    */
+
+    size_t myIndex = 0;
+    
+    currIndex = idx;
+    
+    return performEvaluation(newTokens,myIndex,0);
+
 
     // while(currIndex < parentTokens.size() && parentTokens[currIndex].line == parentTokens[currIndex-1].line){
     //     currIndex++;
     // }
 
 
-    return true;
+    // return true;
+}
+
+long long Lexer::performEvaluation(vector<Token>& parentTokens , size_t& index , int currPrecedence){
+    
+    static stack<TokenType> expectedStack;
+
+    long long left = -1;
+
+    if(parentTokens[index].type == LPAREN){
+        expectedStack.push(RPAREN);
+
+        index++;
+
+        left = performEvaluation(parentTokens , index , 0); 
+
+        index++; // skip )
+
+        expectedStack.pop();
+    } else if(parentTokens[index].type == OP_PLUS || parentTokens[index].type == OP_MINUS || parentTokens[index].type == OP_NOT || parentTokens[index].type == OP_TILDE) {
+        
+        TokenType& unaryOpTokenType = parentTokens[index++].type;
+
+        left = performEvaluation(parentTokens , index , 12);
+
+        if(unaryOpTokenType == OP_MINUS){
+            left = -left;
+        } else if(unaryOpTokenType == OP_NOT){
+            left = !left;
+        } else if(unaryOpTokenType == OP_TILDE){
+            left = ~left;
+        } 
+        // else if(unaryOpTokenType == OP_PLUS){ // OP_PLUS does noting to left, so can completely ignore it
+        //     left = +left;
+        // }
+
+
+    }
+    else{
+        // convert string to long long
+        left = stoll(parentTokens[index++].data);
+    }
+
+    
+
+    while(index < parentTokens.size()){
+
+        Token& opTok = parentTokens[index];
+
+        if(opTok.type == RPAREN){
+            if(!expectedStack.empty() && expectedStack.top() == RPAREN){
+                return left;
+            } else{
+                cout << "Error\n";
+                exit(1);
+            }
+        }
+
+        // get precedence of next operator
+        int nextPred = getPrecedenceCode(opTok);
+
+        // if next precedence is less or equal, return left
+        if(nextPred <= currPrecedence) {
+            return left;
+        } 
+
+        index++;
+
+        long long right = performEvaluation(parentTokens , index , nextPred);
+
+        left = performCalculation(left , right, opTok);
+    }
+    
+    
+    return left;
+}
+
+int Lexer::getPrecedenceCode(Token& myTok){
+    switch(myTok.type){
+        case OP_STAR:
+        case OP_SLASH:
+        case OP_PERCENT:
+            return 11;
+
+        case OP_PLUS:
+        case OP_MINUS:
+            return 10;
+
+        case OP_LSHIFT:
+        case OP_RSHIFT:
+            return 9;
+
+        case OP_LESS:
+        case OP_LESS_EQ:
+        case OP_GREATER:
+        case OP_GREATER_EQ:
+            return 8;
+
+        case OP_EQ_EQ:
+        case OP_NOT_EQ:
+            return 7;
+
+        case OP_AND:
+            return 6;
+
+        case OP_XOR:
+            return 5;
+
+        case OP_OR:
+            return 4;
+
+        case OP_AND_AND:
+            return 3;
+
+        case OP_OR_OR:
+            return 2;
+
+        case OP_QUESTION:
+            return 1;
+
+        default:
+            return -1;
+    }
+}
+
+
+long long Lexer::performCalculation(long long left , long long right , Token& opTok){
+    switch(opTok.type){
+        case OP_STAR:       return left * right;
+        case OP_SLASH:
+            if(right == 0){ cout << "Division by zero in #if expression\n"; exit(1); }
+            return left / right;
+        case OP_PERCENT:
+            if(right == 0){ cout << "Modulo by zero in #if expression\n"; exit(1); }
+            return left % right;
+
+        case OP_PLUS:       return left + right;
+        case OP_MINUS:      return left - right;
+
+        case OP_LSHIFT:     return left << right;
+        case OP_RSHIFT:     return left >> right;
+
+        case OP_LESS:       return left < right;
+        case OP_LESS_EQ:    return left <= right;
+        case OP_GREATER:    return left > right;
+        case OP_GREATER_EQ: return left >= right;
+
+        case OP_EQ_EQ:      return left == right;
+        case OP_NOT_EQ:     return left != right;
+
+        case OP_AND:        return left & right;
+        case OP_XOR:        return left ^ right;
+        case OP_OR:         return left | right;
+
+        case OP_AND_AND:    return (left != 0) && (right != 0);
+        case OP_OR_OR:      return (left != 0) || (right != 0);
+
+        default:
+            cout << "Invalid operator in #if expression: " << opTok.data << "\n";
+            exit(1);
+    }
 }
 
 void Lexer::convertToInt(Token& victimTok){
@@ -1351,4 +1537,5 @@ void Lexer::convertToInt(Token& victimTok){
 
     return;
 }
+
 
