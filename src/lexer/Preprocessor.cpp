@@ -1238,12 +1238,117 @@ vector<Token> Lexer::handleMacroIf(vector<Token>& parentTokens , size_t& evaluat
 
 
 bool Lexer::evaluateIfExpr(vector<Token>& parentTokens , size_t& currIndex){
-    while(currIndex < parentTokens.size() && parentTokens[currIndex].line == parentTokens[currIndex-1].line){
-        currIndex++;
+
+    bool elementNormalized = false;
+
+    size_t idx = currIndex;
+    
+    // unordered_set<size_t> deletedIdx;
+
+    vector<Token> newTokens;
+
+    while(idx < parentTokens.size() && parentTokens[idx].line == parentTokens[idx-1].line){
+
+        // if(deletedIdx.count(idx) > 0) {
+        //     idx++;
+        //     continue;
+        // }
+
+        // check for defined macro or defined(macro)
+        if(parentTokens[idx].type == ID && parentTokens[idx].data == "defined"){
+
+            // mark defined token to be deleted
+            // deletedIdx.insert(idx);
+
+            // true if ( is there 
+            bool parenFound = parentTokens[++idx].type == LPAREN;
+
+            // skip ( if present
+            // if(parenFound) deletedIdx.insert(idx++); // mark ( to be deleted    
+            if(parenFound) idx++;
+
+            parentTokens[idx].type = INT_LITERAL;
+
+            if(defMap.count(parentTokens[idx].data) > 0 || funcDefMap.count(parentTokens[idx].data) > 0){
+                parentTokens[idx].data = "1";
+            } else{
+                parentTokens[idx].data = "0";
+            }
+            newTokens.push_back(parentTokens[idx++]);
+
+            // skip ) is ( was present
+            // if(parenFound) deletedIdx.insert(idx++); // mark ) to be deleted   
+            if(parenFound) idx++;    
+
+        } else{
+            newTokens.push_back(parentTokens[idx++]);
+        }
     }
 
-    // evaluated = currIndex;
+    newTokens = startPreprocessing(newTokens);
+
+    for(auto& each : newTokens){
+        convertToInt(each);
+    }
+
+
+    // while(currIndex < parentTokens.size() && parentTokens[currIndex].line == parentTokens[currIndex-1].line){
+    //     currIndex++;
+    // }
+
 
     return true;
+}
+
+void Lexer::convertToInt(Token& victimTok){
+    if((victimTok.type >= OP_PLUS && victimTok.type <= OP_RSHIFT) ||
+       victimTok.type == OP_QUESTION || victimTok.type == OP_COLON ||
+       victimTok.type == LPAREN || victimTok.type == RPAREN){
+        return;
+    }
+
+    long long val = 0;
+
+    if(victimTok.type == INT_LITERAL){
+        string numStr = victimTok.data;
+        while(!numStr.empty() && (numStr.back() == 'u' || numStr.back() == 'U' || numStr.back() == 'l' || numStr.back() == 'L')){
+            numStr.pop_back();
+        }
+        val = static_cast<long long>(stoull(numStr, nullptr, 0));
+    } else if(victimTok.type == CHAR_LITERAL){
+        string inner = victimTok.data.size() >= 2 ? victimTok.data.substr(1, victimTok.data.size() - 2) : "";
+        if(inner.empty()){
+            cout << "Invalid character literal in #if expression\n";
+            exit(1);
+        }
+        if(inner[0] != '\\'){
+            val = static_cast<unsigned char>(inner[0]);
+        } else if(inner.size() >= 2){
+            if(inner[1] == 'x') val = stoll(inner.substr(2), nullptr, 16);
+            else if(inner[1] >= '0' && inner[1] <= '7') val = stoll(inner.substr(1), nullptr, 8);
+            else {
+                switch(inner[1]){
+                    case 'a': val = '\a'; break;
+                    case 'b': val = '\b'; break;
+                    case 'f': val = '\f'; break;
+                    case 'n': val = '\n'; break;
+                    case 'r': val = '\r'; break;
+                    case 't': val = '\t'; break;
+                    case 'v': val = '\v'; break;
+                    default:  val = static_cast<unsigned char>(inner[1]); break;
+                }
+            }
+        }
+    } else if(victimTok.type == ID){
+        val = 0;
+    } else{
+        cout << "Invalid token in #if expression: " << victimTok.data << "\n";
+        exit(1);
+    }
+
+    victimTok.type = INT_LITERAL;
+    victimTok.data = to_string(val);
+
+    return;
 }
 

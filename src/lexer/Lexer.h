@@ -106,6 +106,8 @@ public:
 
     bool evaluateIfExpr(vector<Token>& parentTokens , size_t& currIndex);
 
+    void convertToInt(Token& victimTok);
+
     bool isValuePartValid(vector<Token>& list);
 
     int indexOfStringIfExist(vector<string>& args , string value);
