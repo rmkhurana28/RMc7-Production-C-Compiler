@@ -4,12 +4,15 @@
 #include <sstream>
 #include <unordered_map>
 #include <stack>
+#include <filesystem>
+#include <ctime>
 
 using namespace std;
 
 // hashmap to store values for the #define
 unordered_map<string,vector<Token>> defMap;
 unordered_map<string, FuncMacroConfig> funcDefMap;
+unordered_set<string> pragmaOnceFiles;
 
 // vector<string> includeSearchPaths = {
 //     "/usr/include",
@@ -104,6 +107,10 @@ vector<Token> Lexer::startPreprocessing(vector<Token>& tokens){
     
     size_t tokenCount = 0;
     size_t evaluated = 0;
+
+    int lineNumberOffset = 0;
+    string fileNameHelper = "";
+
     
     canContinueAgain:
 
@@ -114,6 +121,7 @@ vector<Token> Lexer::startPreprocessing(vector<Token>& tokens){
     */
     while(evaluated < tokens.size() && tokens[evaluated].type != OP_HASH && tokens[evaluated].type != ID && isTokenValidDefineName(tokens[evaluated]) == ""){
         processedTokens.push_back(tokens[evaluated]);
+        lineNumberNameHelper(lineNumberOffset , fileNameHelper , processedTokens.back());
         tokenCount++;
         evaluated++;
     }
@@ -122,7 +130,7 @@ vector<Token> Lexer::startPreprocessing(vector<Token>& tokens){
     
     if(evaluated >= tokens.size()) return processedTokens;
     
-    if(tokens[evaluated].type == OP_HASH){
+    if(tokens[evaluated].type == OP_HASH && tokens[evaluated].column == 1){
 
         // #include case
         if(evaluated+1 < tokens.size() && tokens[evaluated+1].type == PREP_INCLUDE){ 
@@ -191,6 +199,7 @@ vector<Token> Lexer::startPreprocessing(vector<Token>& tokens){
                 
                 // look for the file from the hardcoded possible locations, and update found booleon
                 bool found = false;
+                string resolvedPath = "";
                 for (const string& path : includeSearchPaths) {
                     string fullPath = path + "/" + filename;
                     ifstream searchFile(fullPath);
@@ -199,6 +208,9 @@ vector<Token> Lexer::startPreprocessing(vector<Token>& tokens){
                         buffer << searchFile.rdbuf();
                         newSource = buffer.str();
                         searchFile.close();
+                        error_code ec;
+                        resolvedPath = filesystem::canonical(fullPath, ec).string();
+                        if (ec) resolvedPath = fullPath;
                         // cout << "CASE <> | Data copied to newSource from " << fullPath << "\n";
                         found = true;
                         break;
@@ -221,6 +233,14 @@ vector<Token> Lexer::startPreprocessing(vector<Token>& tokens){
                     
                     // exit(1);a
                 }
+
+                if (pragmaOnceFiles.count(resolvedPath) > 0) {
+                    lexerStack.pop_back();
+                    this->lastAddedInLexerStackIndex--;
+                    evaluated = tempIdx + 1;
+                    goto canContinueAgain;
+                }
+                this->lexerStack[lastAddedInLexerStackIndex].currentFilePath = resolvedPath;
 
                 
                 // this->source = newSource;
@@ -281,6 +301,7 @@ vector<Token> Lexer::startPreprocessing(vector<Token>& tokens){
                 
                 // try to open the file directly
                 ifstream inFile(filename);
+                string resolvedPath = "";
 
                 // if file is opened directly, copy it to newSource in raw form
                 if (inFile.is_open()) {
@@ -288,6 +309,9 @@ vector<Token> Lexer::startPreprocessing(vector<Token>& tokens){
                     buffer << inFile.rdbuf();
                     newSource = buffer.str();
                     inFile.close();
+                    error_code ec;
+                    resolvedPath = filesystem::canonical(filename, ec).string();
+                    if (ec) resolvedPath = filename;
 
                     // cout << "CASE \"\" | Direct file open | Data copied to newSource\n";
                 } else {
@@ -302,6 +326,9 @@ vector<Token> Lexer::startPreprocessing(vector<Token>& tokens){
                             buffer << searchFile.rdbuf();
                             newSource = buffer.str();
                             searchFile.close();
+                            error_code ec;
+                            resolvedPath = filesystem::canonical(fullPath, ec).string();
+                            if (ec) resolvedPath = fullPath;
                             // cout << "CASE \"\" | Data copied to newSource from " << fullPath << "\n";
                             // cout << "Data = " << newSource << endl;
                             found = true;
@@ -326,6 +353,14 @@ vector<Token> Lexer::startPreprocessing(vector<Token>& tokens){
                     // exit(1)
                 }
                 }
+
+                if (pragmaOnceFiles.count(resolvedPath) > 0) {
+                    lexerStack.pop_back();
+                    this->lastAddedInLexerStackIndex--;
+                    evaluated += 3;
+                    goto canContinueAgain;
+                }
+                this->lexerStack[lastAddedInLexerStackIndex].currentFilePath = resolvedPath;
 
                 // update this->srouce since tokenization reads this->source to generate tokens
                 // this->source = newSource;
@@ -599,25 +634,91 @@ vector<Token> Lexer::startPreprocessing(vector<Token>& tokens){
             evaluated += 3;
             goto canContinueAgain;
         }
-        else if(evaluated+1 < tokens.size() && tokens[evaluated+1].type == PREP_IFDEF ||
-                evaluated+1 < tokens.size() && tokens[evaluated+1].type == PREP_IF ||
+        else if((evaluated+1 < tokens.size() && tokens[evaluated+1].type == PREP_IFDEF) ||
+                (evaluated+1 < tokens.size() && tokens[evaluated+1].type == PREP_IF) ||
                 evaluated+1 < tokens.size() && tokens[evaluated+1].type == PREP_IFNDEF ) { // #if / #ifdef / #ifndef case 
             // 
 
             vector<Token> mySecondArray = handleMacroIf(tokens , evaluated , evaluated+2);
+            
+            for(auto& each : mySecondArray){
+                lineNumberNameHelper(lineNumberOffset , fileNameHelper , each);
+            }
+
             addSecondAfterFirstVector(processedTokens,mySecondArray);
             tokenCount += mySecondArray.size();
 
             goto canContinueAgain;
 
         }
+        else if(evaluated+1 < tokens.size() && tokens[evaluated+1].type == PREP_PRAGMA) { // #pragma case
+            if(evaluated+2 < tokens.size() && tokens[evaluated+2].line == tokens[evaluated].line &&
+               tokens[evaluated+2].type == ID && tokens[evaluated+2].data == "once"){
+                string fileKey = tokens[evaluated].filePath.empty() ? tokens[evaluated].fileName : tokens[evaluated].filePath;
+                pragmaOnceFiles.insert(fileKey);
+            }
+
+            int pragmaLine = tokens[evaluated].line;
+            while(evaluated < tokens.size() && tokens[evaluated].line == pragmaLine){
+                evaluated++;
+            }
+            goto canContinueAgain;
+        }
+        else if(evaluated+1 < tokens.size() && tokens[evaluated+1].type == ID && tokens[evaluated+1].data == "error" && tokens[evaluated+1].line == tokens[evaluated].line){ // #error            
+            // print error message and exit
+            evaluated += 2;
+            cout << "#error : ";
+            while(evaluated < tokens.size() && tokens[evaluated].line == tokens[evaluated-1].line){
+                cout << tokens[evaluated++].data << " ";
+            }
+            cout << endl;
+            exit(1);
+        }
+        else if(evaluated+1 == tokens.size() || tokens[evaluated+1].line != tokens[evaluated].line){
+            // # is last token in line, skip it
+            evaluated++;
+            goto canContinueAgain;
+        }
+        else if(evaluated+1 < tokens.size() && tokens[evaluated+1].type == ID && tokens[evaluated+1].data == "line"){ // #line directive
+            vector<Token> nextTokens;
+            size_t helpIdx = evaluated+2;
+            while(helpIdx < tokens.size() && tokens[helpIdx].line == tokens[helpIdx-1].line){
+                nextTokens.push_back(tokens[helpIdx++]);
+            }
+            nextTokens = startPreprocessing(nextTokens);
+            if(nextTokens.size() > 2 || nextTokens[0].type != INT_LITERAL || (nextTokens.size() == 2 && nextTokens[1].type != STRING_LITERAL)){
+                cout << "#line error\n";
+                exit(1);
+            }
+
+            lineNumberOffset = (stoi(nextTokens[0].data) - 1) - tokens[evaluated].line;
+            if(nextTokens.size() == 2 && nextTokens[1].type == STRING_LITERAL){
+                string fName = nextTokens[1].data;
+                if(fName.length() >= 2 && fName.front() == '"' && fName.back() == '"'){
+                    fName = fName.substr(1, fName.length() - 2);
+                }
+                fileNameHelper = fName;
+            }
+
+            evaluated = helpIdx;
+            goto canContinueAgain;
+
+        }
         else {
             // push to token array for now
             processedTokens.push_back(tokens[evaluated]);
+            lineNumberNameHelper(lineNumberOffset , fileNameHelper , processedTokens.back());
             tokenCount++;
             evaluated++;
             goto canContinueAgain;
         }
+    } else if(tokens[evaluated].type == ID && isBuiltInMacro(tokens[evaluated].data)){
+        processedTokens.push_back(expandBuiltInMacro(tokens[evaluated], lineNumberOffset, fileNameHelper));
+        lineNumberNameHelper(lineNumberOffset , fileNameHelper , processedTokens.back());
+        tokenCount++;
+        evaluated++;
+        goto canContinueAgain;
+
     } else if(isTokenValidDefineName(tokens[evaluated]) != ""){
         /* 
             now it can be a #define name, so we need to check if it is or not, 
@@ -625,7 +726,17 @@ vector<Token> Lexer::startPreprocessing(vector<Token>& tokens){
             if it is , then expand it accoridngly
         */
 
+        Token callSiteHelperToken = tokens[evaluated];
+
         vector<Token> mySecondArray = handleDefine(tokens, tokens[evaluated] , evaluated);
+
+        for(auto& each : mySecondArray){
+            each.line = callSiteHelperToken.line;
+            each.fileName = callSiteHelperToken.fileName;
+            each.filePath = callSiteHelperToken.filePath;
+            lineNumberNameHelper(lineNumberOffset , fileNameHelper , each);
+        }
+
         addSecondAfterFirstVector(processedTokens,mySecondArray);
         tokenCount += mySecondArray.size();
         
@@ -636,6 +747,7 @@ vector<Token> Lexer::startPreprocessing(vector<Token>& tokens){
     else{        
         // push to token array for now
         processedTokens.push_back(tokens[evaluated]);
+        lineNumberNameHelper(lineNumberOffset , fileNameHelper , processedTokens.back());
         tokenCount++;
         evaluated++;
         goto canContinueAgain;
@@ -1100,8 +1212,8 @@ vector<Token> Lexer::handleMacroIf(vector<Token>& parentTokens , size_t& evaluat
     // parentTokens[currIndex].data = start of expr of if or macro name for ifdef/ifndef
 
     if( (parentTokens[evaluated+1].type == PREP_IF && evaluateIfExpr(parentTokens , currIndex)) || // true if PREP is #if and expr returns true
-        (parentTokens[evaluated+1].type == PREP_IFDEF && (defMap.count(parentTokens[currIndex].data) > 0 || funcDefMap.count(parentTokens[currIndex].data) > 0)) || // true if PREP is #ifdef and  macro is defined
-        (parentTokens[evaluated+1].type == PREP_IFNDEF && (defMap.count(parentTokens[currIndex].data) == 0 && funcDefMap.count(parentTokens[currIndex].data) == 0))){ // true if PREP is #ifndef and macro is NOT defined        
+        (parentTokens[evaluated+1].type == PREP_IFDEF && (defMap.count(parentTokens[currIndex].data) > 0 || funcDefMap.count(parentTokens[currIndex].data) > 0 || isBuiltInMacro(parentTokens[currIndex].data))) || // true if PREP is #ifdef and  macro is defined
+        (parentTokens[evaluated+1].type == PREP_IFNDEF && (defMap.count(parentTokens[currIndex].data) == 0 && funcDefMap.count(parentTokens[currIndex].data) == 0 && !isBuiltInMacro(parentTokens[currIndex].data)))){ // true if PREP is #ifndef and macro is NOT defined        
 
         if(parentTokens[evaluated+1].type != PREP_IF) currIndex++; // skip the macro name if it is ifdef or ifndef
 
@@ -1270,7 +1382,7 @@ bool Lexer::evaluateIfExpr(vector<Token>& parentTokens , size_t& currIndex){
 
             parentTokens[idx].type = INT_LITERAL;
 
-            if(defMap.count(parentTokens[idx].data) > 0 || funcDefMap.count(parentTokens[idx].data) > 0){
+            if(defMap.count(parentTokens[idx].data) > 0 || funcDefMap.count(parentTokens[idx].data) > 0 || isBuiltInMacro(parentTokens[idx].data)){
                 parentTokens[idx].data = "1";
             } else{
                 parentTokens[idx].data = "0";
@@ -1575,5 +1687,54 @@ void Lexer::convertToInt(Token& victimTok){
 
     return;
 }
+
+void Lexer::lineNumberNameHelper(int& lineNumberOffset , string& fileName , Token& victimTok){    
+
+    victimTok.line += lineNumberOffset;
+
+    if(fileName == "") return;
+
+    victimTok.fileName = fileName;
+
+    return;
+}
+
+bool Lexer::isBuiltInMacro(const string& name){
+    return name == "__LINE__" || name == "__FILE__" ||
+           name == "__DATE__" || name == "__TIME__" ||
+           name == "__STDC__" || name == "__STDC_VERSION__";
+}
+
+Token Lexer::expandBuiltInMacro(const Token& currTok , int lineNumberOffset , const string& fileNameHelper){
+    Token res = currTok;
+
+    if(currTok.data == "__LINE__"){
+        res.type = INT_LITERAL;
+        res.data = to_string(currTok.line + lineNumberOffset);
+    } else if(currTok.data == "__FILE__"){
+        string activeFile = fileNameHelper.empty() ? currTok.fileName : fileNameHelper;
+        if(activeFile.length() >= 2 && activeFile.front() == '"' && activeFile.back() == '"'){
+            activeFile = activeFile.substr(1, activeFile.length() - 2);
+        }
+        res.type = STRING_LITERAL;
+        res.data = "\"" + activeFile + "\"";
+    } else if(currTok.data == "__DATE__" || currTok.data == "__TIME__"){
+        time_t now = time(nullptr);
+        tm* localTm = localtime(&now);
+        char buf[32] = {0};
+        strftime(buf, sizeof(buf), currTok.data == "__DATE__" ? "%b %e %Y" : "%H:%M:%S", localTm);
+        res.type = STRING_LITERAL;
+        res.data = string("\"") + buf + "\"";
+    } else if(currTok.data == "__STDC__"){
+        res.type = INT_LITERAL;
+        res.data = "1";
+    } else if(currTok.data == "__STDC_VERSION__"){
+        res.type = INT_LITERAL;
+        res.data = "201710L";
+    }
+
+    return res;
+}
+
 
 

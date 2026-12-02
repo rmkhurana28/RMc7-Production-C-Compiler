@@ -114,6 +114,11 @@ public:
 
     void convertToInt(Token& victimTok);
 
+    void lineNumberNameHelper(int& lineNumberOffset , string& fileName , Token& victimTok);
+
+    bool isBuiltInMacro(const string& name);
+    Token expandBuiltInMacro(const Token& currTok , int lineNumberOffset , const string& fileNameHelper);
+
     bool isValuePartValid(vector<Token>& list);
 
     int indexOfStringIfExist(vector<string>& args , string value);

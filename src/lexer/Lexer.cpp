@@ -94,7 +94,7 @@ vector<Token> Lexer::startTokenization(){
         if(c == ' ') this->skipWhiteSpaces(); // skip all white spaces
         else if(isalpha(c) || c == '_') { // a-z or A-Z or _
             Token tok = this->evaluateAlphabetOrUnderScore();
-            if(!tokenList.empty() && tokenList.back().type == OP_HASH && tokenList.back().line == tok.line) {
+            if(!tokenList.empty() && tokenList.back().type == OP_HASH && tokenList.back().line == tok.line && tokenList.back().column == 1) {
                 if(tok.type == KEYWORD_IF) tok.type = PREP_IF;
                 else if(tok.type == KEYWORD_ELSE) tok.type = PREP_ELSE;
             }
