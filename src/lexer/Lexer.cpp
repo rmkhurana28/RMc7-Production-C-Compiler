@@ -97,6 +97,8 @@ vector<Token> Lexer::startTokenization(){
             if(!tokenList.empty() && tokenList.back().type == OP_HASH && tokenList.back().line == tok.line && tokenList.back().column == 1) {
                 if(tok.type == KEYWORD_IF) tok.type = PREP_IF;
                 else if(tok.type == KEYWORD_ELSE) tok.type = PREP_ELSE;
+            } else if(tok.type >= PREP_INCLUDE && tok.type <= PREP_PRAGMA) {
+                tok.type = ID;
             }
             tokenList.push_back(tok);
         }

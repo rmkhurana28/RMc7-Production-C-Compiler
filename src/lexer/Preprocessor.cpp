@@ -108,9 +108,6 @@ vector<Token> Lexer::startPreprocessing(vector<Token>& tokens){
     size_t tokenCount = 0;
     size_t evaluated = 0;
 
-    int lineNumberOffset = 0;
-    string fileNameHelper = "";
-
     
     canContinueAgain:
 
@@ -132,8 +129,14 @@ vector<Token> Lexer::startPreprocessing(vector<Token>& tokens){
     
     if(tokens[evaluated].type == OP_HASH && tokens[evaluated].column == 1){
 
+        if(evaluated+1 == tokens.size() || tokens[evaluated+1].line != tokens[evaluated].line){
+            // # is last token in line (null directive), skip it
+            evaluated++;
+            goto canContinueAgain;
+        }
+
         // #include case
-        if(evaluated+1 < tokens.size() && tokens[evaluated+1].type == PREP_INCLUDE){ 
+        else if(evaluated+1 < tokens.size() && tokens[evaluated+1].type == PREP_INCLUDE){ 
 
             // #include <
             if(evaluated+2 < tokens.size() && tokens[evaluated+2].type == OP_LESS){
@@ -249,8 +252,16 @@ vector<Token> Lexer::startPreprocessing(vector<Token>& tokens){
                 // run the tokenization of the filename that was in #include
                 vector<Token> newTokenList = this->startTokenization();
 
+                int savedLineOffset = lineNumberOffset;
+                string savedFileName = fileNameHelper;
+                lineNumberOffset = 0;
+                fileNameHelper = "";
+
                 // testing it here
                 newTokenList = this->startPreprocessing(newTokenList);
+
+                lineNumberOffset = savedLineOffset;
+                fileNameHelper = savedFileName;
 
                 // copy the tokens in the final tokenList
                 for(size_t i=0 ; i<newTokenList.size() ; i++){                                        
@@ -370,8 +381,16 @@ vector<Token> Lexer::startPreprocessing(vector<Token>& tokens){
                 // perform tokenization on the new source
                 vector<Token> newTokenList = this->startTokenization();
                 
+                int savedLineOffset = lineNumberOffset;
+                string savedFileName = fileNameHelper;
+                lineNumberOffset = 0;
+                fileNameHelper = "";
+
                 // testing it here
                 newTokenList = this->startPreprocessing(newTokenList);
+
+                lineNumberOffset = savedLineOffset;
+                fileNameHelper = savedFileName;
                 // cout << "length of newTokenList = " << newTokenList.size() << endl;
 
                 // copy the tokens in the final tokenList
@@ -636,15 +655,11 @@ vector<Token> Lexer::startPreprocessing(vector<Token>& tokens){
         }
         else if((evaluated+1 < tokens.size() && tokens[evaluated+1].type == PREP_IFDEF) ||
                 (evaluated+1 < tokens.size() && tokens[evaluated+1].type == PREP_IF) ||
-                evaluated+1 < tokens.size() && tokens[evaluated+1].type == PREP_IFNDEF ) { // #if / #ifdef / #ifndef case 
+                (evaluated+1 < tokens.size() && tokens[evaluated+1].type == PREP_IFNDEF) ) { // #if / #ifdef / #ifndef case 
             // 
 
             vector<Token> mySecondArray = handleMacroIf(tokens , evaluated , evaluated+2);
             
-            for(auto& each : mySecondArray){
-                lineNumberNameHelper(lineNumberOffset , fileNameHelper , each);
-            }
-
             addSecondAfterFirstVector(processedTokens,mySecondArray);
             tokenCount += mySecondArray.size();
 
@@ -674,11 +689,6 @@ vector<Token> Lexer::startPreprocessing(vector<Token>& tokens){
             cout << endl;
             exit(1);
         }
-        else if(evaluated+1 == tokens.size() || tokens[evaluated+1].line != tokens[evaluated].line){
-            // # is last token in line, skip it
-            evaluated++;
-            goto canContinueAgain;
-        }
         else if(evaluated+1 < tokens.size() && tokens[evaluated+1].type == ID && tokens[evaluated+1].data == "line"){ // #line directive
             vector<Token> nextTokens;
             size_t helpIdx = evaluated+2;
@@ -686,7 +696,7 @@ vector<Token> Lexer::startPreprocessing(vector<Token>& tokens){
                 nextTokens.push_back(tokens[helpIdx++]);
             }
             nextTokens = startPreprocessing(nextTokens);
-            if(nextTokens.size() > 2 || nextTokens[0].type != INT_LITERAL || (nextTokens.size() == 2 && nextTokens[1].type != STRING_LITERAL)){
+            if(nextTokens.empty() || nextTokens.size() > 2 || nextTokens[0].type != INT_LITERAL || (nextTokens.size() == 2 && nextTokens[1].type != STRING_LITERAL)){
                 cout << "#line error\n";
                 exit(1);
             }
@@ -786,7 +796,7 @@ vector<Token> Lexer::handleDefine(vector<Token>& tokens , Token& currToken , siz
 
     // obj-expansion
     if((defMap.count(currToken.data) > 0 && funcDefMap.count(currToken.data) == 0)
-        || (defMap.count(currToken.data) > 0 && funcDefMap.count(currToken.data) > 0 && (evaluated+1 < tokens.size() || tokens[evaluated+1].type != LPAREN))){
+        || (defMap.count(currToken.data) > 0 && funcDefMap.count(currToken.data) > 0 && (evaluated+1 < tokens.size() && tokens[evaluated+1].type != LPAREN))){
         // it is in defMap and not in func def map, hence it is obj expansion          
         // it is in defMap and also in func def map, but doesnt have ( just after name, hence it is obj expansion     
         
@@ -820,6 +830,8 @@ vector<Token> Lexer::handleDefine(vector<Token>& tokens , Token& currToken , siz
 
         auto configHelper = funcDefMap[currToken.data];
         
+        Token callSiteTok = currToken;
+
         evaluated += 2; // skip func name and opening (
 
         int idx = 0;
@@ -1046,7 +1058,11 @@ vector<Token> Lexer::handleDefine(vector<Token>& tokens , Token& currToken , siz
 
                     if(index == -1){ // this is not a argument
                         // processedTokens.push_back(configHelper.tokList[i]);
-                        retVector.push_back(configHelper.tokList[i]);
+                        Token bodyTok = configHelper.tokList[i];
+                        bodyTok.line = callSiteTok.line;
+                        bodyTok.fileName = callSiteTok.fileName;
+                        bodyTok.filePath = callSiteTok.filePath;
+                        retVector.push_back(bodyTok);
                         // tokenCount++;
                     } else{
                         // it is argument, replace the tokens now

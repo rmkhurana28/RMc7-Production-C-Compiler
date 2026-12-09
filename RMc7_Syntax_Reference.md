@@ -1,6 +1,6 @@
 # RMc7 Syntax Reference
 
-**Version:** Phase 0 In Progress | Phase 1 Complete | Phase 2 Frozen (~98%)  
+**Version:** Phase 0 In Progress (~90%) | Phase 1 Complete | Phase 2 Frozen (~98%)  
 **Target:** 90-95% ISO C Core Features
 
 ---
@@ -804,7 +804,9 @@ void do_nothing() {             // Void function
 
 ## 7. Preprocessor
 
-🟡 **In Progress**
+🟡 **In Progress (~90%)**
+
+> **Note:** Core preprocessing features are implemented and working for standard flows, but the preprocessor is still under active development and not yet fully stable (some known bugs and edge cases remain).
 
 The goal is to support full ISO C preprocessing, including:
 
@@ -915,12 +917,19 @@ int TEMP = 200;     // Valid C variable identifier (macro definition erased)
 #undef UNKNOWN_NAME // Safe no-op
 ```
 
-### 7.8 Upcoming Preprocessor Features
-➡️ #if / #ifdef / #ifndef / #elif / #else / #endif  
-➡️ Multi-line macros using backslash continuation  
-➡️ #line directive  
-➡️ #pragma directive  
-➡️ Built-in macros (__FILE__, __LINE__, etc.)
+### 7.8 Conditional Compilation
+✅ `#if` / `#elif` / `#else` / `#endif` with constant integer/character expression evaluation and `defined` / `defined(...)`  
+✅ `#ifdef` / `#ifndef` directives  
+✅ Nested conditional blocks and full skipping of inactive branches  
+
+### 7.9 Other Directives & Built-In Macros
+✅ `#pragma` directive (with `#pragma once` duplicate-header tracking)  
+✅ `#line` directive (line number and optional virtual filename overrides, isolated per `#include`)  
+✅ `#error` directive  
+✅ Null directive (`#` alone on a line)  
+✅ Built-in predefined macros (`__LINE__`, `__FILE__`, `__DATE__`, `__TIME__`, `__STDC__`, `__STDC_VERSION__`)  
+
+🟡 *Preprocessor is still under active development.*
 
 ---
 
@@ -984,7 +993,7 @@ RMc7 will include a dedicated diagnostic system added after Phase 2.
 - ✅ **Phase 2 (98%):** Type system, declarators, expressions, statements, function definitions, struct parsing, union parsing, enum parsing, typedef parsing, number literal formats, escape sequences
 
 **In Progress:**
-- 🟡 Preprocessor (in progress)
+- 🟡 Preprocessor (in progress, ~90%)
 - 🟡 Diagnostic Engine
 
 **Upcoming:**

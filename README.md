@@ -95,6 +95,8 @@ A complete reference for all supported syntax, declarators, types, operators, an
 - [x] `#if` / `#elif` / `#else` / `#endif`
 - [x] `#undef`
 - [x] `#pragma`
+- [x] `#line`
+- [x] `#error`
 
 ### **Advanced Features**
 - [x] Functions (declaration, definition, calls, recursion)
@@ -110,7 +112,7 @@ A complete reference for all supported syntax, declarators, types, operators, an
 ## 🏗️ Compiler Architecture
 
 ### **Pipeline Phases:**
-0. **Preprocessing** - Directive handling & file inclusion (In Progress)
+0. **Preprocessing** - Directive handling & file inclusion (In Progress, ~90%)
 1. **Lexical Analysis** - Tokenization 
 2. **Syntax Analysis** - Parsing & AST generation (Frozen)
 3. **Semantic Analysis** - Type checking & symbol tables
@@ -123,11 +125,15 @@ A complete reference for all supported syntax, declarators, types, operators, an
 
 ## 🚀 Current Status
 
-**Phase 0 - Preprocessing:** 🟡 IN PROGRESS
-- ✅ `#include <file.h>` and `#include "file.h"` (cross-platform include path search)
-- ✅ Nested includes with duplicate/circular include protection
+**Phase 0 - Preprocessing:** 🟡 IN PROGRESS (~90%)
+- ✅ `#include <file.h>` and `#include "file.h"` (cross-platform include path search, nested includes, circular include protection)
 - ✅ `#define` object-like and function-like macros (nested expansions, argument pre-expansion, stringification `#`, token pasting `##`, and variadic `...` / `__VA_ARGS__`)
 - ✅ `#undef` directive
+- ✅ Conditional compilation (`#if`, `#ifdef`, `#ifndef`, `#elif`, `#else`, `#endif`, `defined`)
+- ✅ `#pragma` (including `#pragma once`), `#line`, `#error`, and null directive (`#`)
+- ✅ Built-in predefined macros (`__LINE__`, `__FILE__`, `__DATE__`, `__TIME__`, `__STDC__`, `__STDC_VERSION__`)
+
+> **Note:** Core preprocessing works for standard flows, but the preprocessor is still under active development and not yet fully stable (some known bugs and edge cases remain).
 
 **Phase 1 - Lexical Analysis:** ✅ COMPLETE
 - Full tokenization for all C syntax (~140 token types)
@@ -192,7 +198,7 @@ RMc7/
 │   │   ├── Token.h          # Token definitions (~140 types)
 │   │   ├── Lexer.h          # Lexer interface
 │   │   ├── Lexer.cpp        # Lexer implementation (complete)
-│   │   └── Preprocessor.cpp # Preprocessor (#include, #define, #undef complete, conditionals in progress)
+│   │   └── Preprocessor.cpp # Preprocessor (directives, macros, conditionals, built-ins; under active development)
 │   ├── parser/
 │   │   ├── Parser.h         # Parser interface
 │   │   ├── Parser.cpp       # Parser implementation (in progress)

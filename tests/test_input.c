@@ -40,7 +40,7 @@ int main() {
     int h_mult = MULT(3, 4);
     int buf = BUFFER_SIZE;
     int chain = CHAIN_EXP;
-    int x = 5;
+
 
     // B. Function Macros, Multi-call, Comma Protection, Nested Arg & Body
     int sum1 = ADD(10, 20);
@@ -140,6 +140,28 @@ int main() {
     int at_902_macro = A;
 #include "tests/tc_left.h"
     int back_at_904 = 108;
+
+    // J. #line + __LINE__ + __FILE__ across #if, #elif, #else, macros, and #include
+#define GET_LINE() __LINE__
+#define GET_FILE() __FILE__
+#if __LINE__ == 909
+    int if_expr_line = __LINE__;
+    char* if_expr_file = __FILE__;
+    #line 1200 "from_if.c"
+    int inside_if_1200 = __LINE__;
+#else
+    int if_expr_fail = 0;
+#endif
+#if 0
+    #line 9999 "never.c"
+#endif
+    int after_if_line = __LINE__;
+    char* after_if_file = __FILE__;
+    int macro_line = GET_LINE();
+    char* macro_file = GET_FILE();
+#include "tests/tc_right.h"
+    int back_after_right = __LINE__;
+    char* file_after_right = __FILE__;
 
     return 0;
 }

@@ -47,6 +47,8 @@ private:
 
     vector<LexerConfig> lexerStack; 
     size_t lastAddedInLexerStackIndex = 0;
+    int lineNumberOffset = 0;
+    string fileNameHelper = "";
     
     char getCurrentChar(); // return character at current position    
     char getNextChar(); // return character at just next position
