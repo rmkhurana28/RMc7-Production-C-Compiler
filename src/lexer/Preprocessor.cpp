@@ -6,6 +6,7 @@
 #include <stack>
 #include <filesystem>
 #include <ctime>
+#include <cstdlib>
 
 using namespace std;
 
@@ -406,8 +407,6 @@ vector<Token> Lexer::startPreprocessing(vector<Token>& tokens){
                 goto canContinueAgain;
 
                 
-            } else if(evaluated+2 < tokens.size() && tokens[evaluated+2].type == ID){
-                //
             } else{
                 cout << "Invalid token in preprocessing\n";
                 exit(1);
@@ -910,14 +909,30 @@ vector<Token> Lexer::handleDefine(vector<Token>& tokens , Token& currToken , siz
                 for(size_t j=0 ; j<replacement[helperIdx].size() ; j++){
 
                     // if it is not string literal, copy it directly
-                    if(replacement[helperIdx][j].type != STRING_LITERAL){
+                    if(replacement[helperIdx][j].type != STRING_LITERAL && replacement[helperIdx][j].type != CHAR_LITERAL){
                         myStr += replacement[helperIdx][j].data;
                     } else{                        
-                        myStr += "\\"; // add \ to avoid syntax error
-                        myStr += replacement[helperIdx][j].data; // add the entire string literal data
-                        myStr.pop_back(); // remove the last "
-                        myStr += "\\"; // insert another \ to avoid syntax error
-                        myStr += "\""; // add closing " back to validate the string
+                        // myStr += "\\"; // add \ to avoid syntax error
+                        
+                        // myStr += replacement[helperIdx][j].data; // add the entire string literal data
+                        {
+                            for(char& c : replacement[helperIdx][j].data){
+                                //
+                                if(c == '\\' || c == '\"'){ // if character is \ or " , add escaping sequence just before them
+                                    myStr += '\\';
+                                } 
+                                myStr += c;
+                            }
+                        }
+                        
+                        // myStr.pop_back(); // remove the last "
+                        // myStr += "\\"; // insert another \ to avoid syntax error
+                        // myStr += "\""; // add closing " back to validate the string
+                    }
+
+                    // fixing the missing " "(space) bw token data
+                    if(j != replacement[helperIdx].size()-1){
+                        myStr += " ";
                     }
                 }
                 
