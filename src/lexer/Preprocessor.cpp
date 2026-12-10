@@ -842,6 +842,7 @@ vector<Token> Lexer::handleDefine(vector<Token>& tokens , Token& currToken , siz
             
             vector<Token> helperList;
             while((tokens[evaluated+idx].type != COMMA || bracCount != 0) && (tokens[evaluated+idx].type != RPAREN || bracCount != 0)){
+
                 if(tokens[evaluated+idx].type == LPAREN) bracCount++;
                 if(tokens[evaluated+idx].type == RPAREN) bracCount--;
                 
@@ -851,7 +852,13 @@ vector<Token> Lexer::handleDefine(vector<Token>& tokens , Token& currToken , siz
             replacement.push_back(helperList);
             helperList.clear();
 
-            if(tokens[evaluated+idx].type == COMMA) idx++; // skip ,
+            if(tokens[evaluated+idx].type == COMMA) {
+                idx++; // skip ,
+
+                if(tokens[evaluated+idx].type == RPAREN && bracCount == 0) replacement.push_back({}); // fix for the last arg being empty
+            }
+
+            
         }
 
         idx++; // skip closing )
@@ -959,14 +966,23 @@ vector<Token> Lexer::handleDefine(vector<Token>& tokens , Token& currToken , siz
                         if not, ignore it
                     */
 
+                    // booleon to check if current evaluation is for chained hash or not
+                    bool chainedDoubleHash = false;
+
                     string str1 = configHelper.tokList[i].data;
+                    
+                    workForChainedAgain:
+
                     string str2 = configHelper.tokList[i+3].data;
 
                     vector<Token> pushLater;
 
                     {
-                        int leftIdx = indexOfStringIfExist(configHelper.args , configHelper.tokList[i].data); 
-                        int rightIdx = indexOfStringIfExist(configHelper.args , configHelper.tokList[i+3].data);
+                        int leftIdx = -1;
+
+                        if(!chainedDoubleHash) leftIdx = indexOfStringIfExist(configHelper.args , str1); // skip if evaluation is for chained hash
+                        
+                        int rightIdx = indexOfStringIfExist(configHelper.args , str2);
                     
                         if(leftIdx == -1 && rightIdx == -1) goto notAnArg;
 
@@ -1033,7 +1049,19 @@ vector<Token> Lexer::handleDefine(vector<Token>& tokens , Token& currToken , siz
 
                     // validation part comes below
                     /* <Validation algo/func here> */
-                    TokenType merTokType = isCombinedStringValid(strMerge);
+
+                    TokenType merTokType;
+                    Token newTok;
+
+
+                    bool strMergerEmpty = strMerge.empty();
+                    
+                    if(strMergerEmpty){ // when combinaiton of ## is empty, skip the token
+                        goto skipTokenAddition; 
+                    }
+                    
+
+                    merTokType = isCombinedStringValid(strMerge);
                     if(merTokType == ERROR){
                         cout << "String combined wiht ## is NOT valid\n";
                         exit(1);
@@ -1046,7 +1074,7 @@ vector<Token> Lexer::handleDefine(vector<Token>& tokens , Token& currToken , siz
                         again, in currnet version of RMc7, it is not getting checked if the combined token is a obj-macro or not, will be added in the future versions
                     */
 
-                    Token newTok = tokens[evaluated];
+                    newTok = tokens[evaluated];
                     newTok.type = merTokType;
                     newTok.data = strMerge;
 
@@ -1062,7 +1090,32 @@ vector<Token> Lexer::handleDefine(vector<Token>& tokens , Token& currToken , siz
                         // tokenCount++;                        
                     }
 
+                    skipTokenAddition:
+
                     i += 3; // skip 2 tokens to compensate (+1 will be alr done as part of for loop)
+
+                    // checking for chained ## case
+                    if(i+2 < configHelper.tokList.size() && configHelper.tokList[i+1].type == OP_HASH && configHelper.tokList[i+2].type == OP_HASH){
+                        // this is chain ## case
+
+                        // if merged token was empty, str1 needs to be empty before evaluating chained ## 
+                        if(strMergerEmpty) str1 = "";
+                        else{
+                            // if not empty, then set the last token to be str1 and pop to avoid double tokens
+                            str1 = retVector.back().data;
+                            retVector.pop_back();
+                        }
+                        
+                        // mark chained double hash as true
+                        chainedDoubleHash = true;
+                        
+                        goto workForChainedAgain;
+
+                    } else{
+                        chainedDoubleHash = false;
+                    }
+
+
                     continue;
                     
                     

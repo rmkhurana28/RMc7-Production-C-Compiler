@@ -163,6 +163,22 @@ int main() {
     int back_after_right = __LINE__;
     char* file_after_right = __FILE__;
 
+    // K. # (stringification) and ## (token pasting) edge cases
+#define PASTE3(a, b, c) a ## b ## c
+#define PASTE3_XYZ(x, y, z) x ## y ## z
+    char* str_space = TO_STR(a + b);
+    // char* str_empty = TO_STR(); // hits Category 1 #3 (empty 1-arg call)
+    char* str_esc_s = TO_STR("hello\n");
+    char* str_esc_c = TO_STR('\n');
+    char* str_quote_c = TO_STR('"');
+    int CONCAT(, foo_1) = 1;
+    int CONCAT(foo_2, ) = 2;
+    int empty_paste = CONCAT(, ) 42;
+    int PASTE3(my_, var_, 3) = 3;
+    int PASTE3(, , empty_c) = 4;
+    int PASTE3_XYZ(y, , 9) = 5;
+    int multi_chain = PASTE3(v_, 1 + 2, 0);
+
     return 0;
 }
 #
