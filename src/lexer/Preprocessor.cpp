@@ -360,7 +360,8 @@ vector<Token> Lexer::startPreprocessing(vector<Token>& tokens){
             // cout << "Reached here atleast " << tokens[evaluated+2].data << endl;
 
             // used to check the func define name validity 
-            string macroKey = tokens[evaluated+2].fileName + ":" + to_string(tokens[evaluated+2].line);
+            string fileKey = tokens[evaluated+2].filePath.empty() ? tokens[evaluated+2].fileName : tokens[evaluated+2].filePath;
+            string macroKey = fileKey + ":" + to_string(tokens[evaluated+2].line);
 
 
             // #define func(args) value

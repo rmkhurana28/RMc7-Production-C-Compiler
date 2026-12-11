@@ -104,6 +104,10 @@ vector<Token> Lexer::startTokenization(){
             } else if(tok.type >= PREP_INCLUDE && tok.type <= PREP_PRAGMA) {
                 tok.type = ID;
             }
+            if(!tokenList.empty() && tokenList.back().type == PREP_DEFINE && tokenList.back().line == tok.line && this->getCurrentChar() == '(') {
+                string fileKey = tok.filePath.empty() ? tok.fileName : tok.filePath;
+                funcLikeMacroSet.insert(fileKey + ":" + to_string(tok.line));
+            }
             tokenList.push_back(tok);
         }
         else if(isdigit(c) || (c == '.' && this->lexerStack[this->lastAddedInLexerStackIndex].currentPos + 1 < this->lexerStack[this->lastAddedInLexerStackIndex].currentSource.length() && isdigit(this->getNextChar()))){ // 0-9 or .5
@@ -242,8 +246,6 @@ void Lexer::skipWhiteSpaces(){
 Token Lexer::evaluateAlphabetOrUnderScore(){
     string temp;
 
-    static bool wasPrevTokenDefine = false;
-
     char c = this->lexerStack[this->lastAddedInLexerStackIndex].currentSource[this->lexerStack[this->lastAddedInLexerStackIndex].currentPos]; // starting is either a-z or A-Z or _
 
     while(isalpha(c) || isdigit(c) || c == '_'){ // variable name or keyword can include a-z or A-Z or _ or 0-9
@@ -261,32 +263,6 @@ Token Lexer::evaluateAlphabetOrUnderScore(){
     tok.fileName = this->lexerStack[this->lastAddedInLexerStackIndex].currentFile;
     tok.filePath = this->lexerStack[this->lastAddedInLexerStackIndex].currentFilePath;
 
-    {
-        // check if tok is of define or not
-
-        if(wasPrevTokenDefine){
-            // check if current character is space or not
-            // if it is space,then it is obj-like macro, do NOTHING
-            // if it NOT space, and it is ( , then it is func-like macro, add in the set            
-
-            c = this->getCurrentChar();
-            if(c == '('){
-                // it is func-like macro, add in the set
-                funcLikeMacroSet.insert(tok.fileName + ":" + to_string(tok.line));
-                // cout << "Added " << tok.data << endl;
-            } 
-
-            wasPrevTokenDefine = false;
-        }
-        
-        if(tok.type == PREP_DEFINE){
-            // now check the next token and then again check if there is space after the token
-            wasPrevTokenDefine = true;
-        } 
-    }
-
-    
-    
     return tok;
 }
 
