@@ -643,7 +643,14 @@ vector<Token> Lexer::startPreprocessing(vector<Token>& tokens){
                 exit(1);
             }
 
-            lineNumberOffset = (stoi(nextTokens[0].data) - 1) - tokens[evaluated].line;
+            for(char ch : nextTokens[0].data){
+                if(!isdigit(static_cast<unsigned char>(ch))){ cout << "#line error\n"; exit(1); }
+            }
+            if(nextTokens[0].data.length() > 10){ cout << "#line error\n"; exit(1); }
+            long long lineNum = stoll(nextTokens[0].data);
+            if(lineNum < 1 || lineNum > 2147483647LL){ cout << "#line error\n"; exit(1); }
+
+            lineNumberOffset = static_cast<int>(lineNum - 1) - tokens[evaluated].line;
             if(nextTokens.size() == 2 && nextTokens[1].type == STRING_LITERAL){
                 string fName = nextTokens[1].data;
                 if(fName.length() >= 2 && fName.front() == '"' && fName.back() == '"'){

@@ -88,9 +88,6 @@ vector<Token> Lexer::startTokenization(){
             if(this->getNextChar() == '/'){ // single line comment
                 this->handleSingleComment();
 
-                this->advanceLine();
-                this->lexerStack[this->lastAddedInLexerStackIndex].currentColumn = 1;
-                
                 continue;
             } else if(this->getNextChar() == '*'){ // multi line comments starting point found
                 this->handleMultiComment();
@@ -604,11 +601,15 @@ Token Lexer::evaluateDoubleQuote(){
 }
 
 void Lexer::handleSingleComment(){
-    while(this->lexerStack[this->lastAddedInLexerStackIndex].currentSource[this->lexerStack[this->lastAddedInLexerStackIndex].currentPos] != '\n' && this->lexerStack[this->lastAddedInLexerStackIndex].currentPos < this->lexerStack[this->lastAddedInLexerStackIndex].currentSource.length()){
+    while(this->lexerStack[this->lastAddedInLexerStackIndex].currentPos < this->lexerStack[this->lastAddedInLexerStackIndex].currentSource.length() && this->lexerStack[this->lastAddedInLexerStackIndex].currentSource[this->lexerStack[this->lastAddedInLexerStackIndex].currentPos] != '\n'){
         this->lexerStack[this->lastAddedInLexerStackIndex].currentPos++;
     }
 
-    if(this->lexerStack[this->lastAddedInLexerStackIndex].currentSource[this->lexerStack[this->lastAddedInLexerStackIndex].currentPos] == '\n') this->lexerStack[this->lastAddedInLexerStackIndex].currentPos++;
+    if(this->lexerStack[this->lastAddedInLexerStackIndex].currentPos < this->lexerStack[this->lastAddedInLexerStackIndex].currentSource.length() && this->lexerStack[this->lastAddedInLexerStackIndex].currentSource[this->lexerStack[this->lastAddedInLexerStackIndex].currentPos] == '\n'){
+        this->lexerStack[this->lastAddedInLexerStackIndex].currentPos++;
+        this->advanceLine();
+        this->lexerStack[this->lastAddedInLexerStackIndex].currentColumn = 1;
+    }
 
     return;
 }
