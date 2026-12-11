@@ -112,6 +112,8 @@ public:
 
     void ternarySkipHelper(vector<Token>& parentTokens , size_t& index , TokenType skipTillType);
 
+    void extraSkipHelper(vector<Token>& parentTokens , size_t& index , int currPrecedenceLevel);
+
     int getPrecedenceCode(Token& myTok);
 
     long long performCalculation(long long left , long long right , Token& opTok);

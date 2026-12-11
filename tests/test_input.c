@@ -186,6 +186,13 @@ int main() {
     int tern_sc_fail = 0;
 #endif
 
+    // M. && and || short-circuiting in #if
+#if !(0 && (1 / 0)) && (1 || (1 / 0)) && (0 && (1 / 0) || 1) && (1 || (1 / 0) && 0) && ((5 || (1 / 0)) == 1) && ((0 && (1 / 0)) ? 10 : 20) == 20
+    int logic_sc_ok = 1;
+#else
+    int logic_sc_fail = 0;
+#endif
+
     return 0;
 }
 #

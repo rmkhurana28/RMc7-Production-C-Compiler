@@ -1591,6 +1591,9 @@ long long Lexer::performEvaluation(vector<Token>& parentTokens , size_t& index ,
         // get precedence of next operator
         int nextPred = getPrecedenceCode(opTok);        
 
+        // && 3
+        // || 2
+
         // if next precedence is less or equal, return left
         if(nextPred <= currPrecedence) {
             return left;
@@ -1636,6 +1639,36 @@ long long Lexer::performEvaluation(vector<Token>& parentTokens , size_t& index ,
 
         index++;
 
+        // add checks for && and || 
+        // for && , evaluate right side only when left is true
+        // for || , evaluate right side only when left is false
+
+        if(nextPred == 3){
+            // skip right if left is false
+
+            if(left) goto continueEvaluation;
+
+            left = 0;
+
+            // skip right side now
+            extraSkipHelper(parentTokens , index , 3);
+            continue;
+        } 
+
+        if(nextPred == 2){
+            // skip right if left is true
+            
+            if(!left) goto continueEvaluation;
+
+            left = 1;
+
+            // skip rihgt side now  
+            extraSkipHelper(parentTokens , index , 2);
+            continue;
+        }
+
+        continueEvaluation:
+
         long long right = performEvaluation(parentTokens , index , nextPred);
 
         left = performCalculation(left , right, opTok);
@@ -1647,6 +1680,53 @@ long long Lexer::performEvaluation(vector<Token>& parentTokens , size_t& index ,
 
 }
 
+void Lexer::extraSkipHelper(vector<Token>& parentTokens , size_t& index , int currPrecedenceLevel){
+    stack<TokenType> myStack;
+
+    TokenType currType;
+
+    int nextPred = 20;    
+
+    while(index < parentTokens.size() && parentTokens[index].line == parentTokens[index-1].line){
+
+        currType = parentTokens[index].type;
+
+        if(myStack.empty()){
+            if(currType == RPAREN || currType == OP_COLON){
+                break;
+            } 
+
+            nextPred = getPrecedenceCode(parentTokens[index]);       
+
+            if(nextPred != -1 && nextPred <= currPrecedenceLevel) break;
+        }                         
+
+        index++;
+
+        if(currType == LPAREN) myStack.push(LPAREN);
+    
+        if(currType == OP_QUESTION) myStack.push(OP_QUESTION);
+
+        if(currType == RPAREN) {
+            if(myStack.empty() || myStack.top() != LPAREN){
+                cout << "extra skip bug-1\n";
+                exit(1);
+            } else 
+                myStack.pop();
+        }
+
+        if(currType == OP_COLON){
+            if(myStack.empty() || myStack.top() != OP_QUESTION){
+                cout << "extra skip bug-2\n";
+                exit(1);
+            } else 
+                myStack.pop();
+        }
+    }
+
+    return;
+}
+
 void Lexer::ternarySkipHelper(vector<Token>& parentTokens , size_t& index , TokenType skipTillType){
 
     stack<TokenType> myStack;
@@ -1655,7 +1735,7 @@ void Lexer::ternarySkipHelper(vector<Token>& parentTokens , size_t& index , Toke
 
     // stop when stop token type is reached and stack is empty
     while((index < parentTokens.size() && parentTokens[index].line == parentTokens[index-1].line) && (parentTokens[index].type != skipTillType || !myStack.empty())){
-        
+
         if(skipTillType == END_OF_FILE && myStack.empty() && (parentTokens[index].type == RPAREN || parentTokens[index].type == OP_COLON)){
             break;
         }
@@ -1727,7 +1807,7 @@ int Lexer::getPrecedenceCode(Token& myTok){
         case OP_OR:
             return 4;
 
-        case OP_AND_AND:
+        case OP_AND_AND: 
             return 3;
 
         case OP_OR_OR:
