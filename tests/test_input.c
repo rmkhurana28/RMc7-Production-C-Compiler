@@ -241,6 +241,11 @@ world";
     int dbl_obj = DOUBLE_IN_OBJ;
     char* str_unexp = TO_STR(OBJ_LINE);
 
+    // Q. Circular, missing/empty, and chained #include tests
+#include "tests/tc_ping.h"
+#include "tests/tc_mixed.h"
+#include "tests/tc_chain1.h"
+
     return 0;
 }
 #

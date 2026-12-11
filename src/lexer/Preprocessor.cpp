@@ -155,150 +155,83 @@ vector<Token> Lexer::startPreprocessing(vector<Token>& tokens){
                 // }
 
                 {
-                    // 1. First, extract the full filename between < and >
+                    // extract the full filename between < and >
                     string filename = "";
                     size_t tempIdx = evaluated + 3;
                     while (tempIdx < tokens.size() && tokens[tempIdx].type != OP_GREATER) {
                         filename += tokens[tempIdx++].data;
                     }
 
-                    // 2. Check if this actual filename is already in the stack
+                    // look for the file from the hardcoded possible locations, and update found boolean
+                    string newSource;
+                    bool found = false;
+                    string resolvedPath = "";
+                    for (const string& path : includeSearchPaths) {
+                        string fullPath = path + "/" + filename;
+                        ifstream searchFile(fullPath);
+                        if (searchFile.is_open()) {
+                            stringstream buffer;
+                            buffer << searchFile.rdbuf();
+                            newSource = buffer.str();
+                            searchFile.close();
+                            error_code ec;
+                            resolvedPath = filesystem::canonical(fullPath, ec).string();
+                            if (ec) resolvedPath = fullPath;
+                            found = true;
+                            break;
+                        }
+                    }
+
+                    // skip if file not found or already marked with #pragma once
+                    if (!found || pragmaOnceFiles.count(resolvedPath) > 0) {
+                        evaluated = tempIdx + 1; // skip past the closing '>'
+                        goto canContinueAgain;
+                    }
+
+                    // check if this file is alr active in lexerStack to avoid circular include
                     for (size_t i = 0; i <= this->lastAddedInLexerStackIndex; i++) {
-                        if (this->lexerStack[i].currentFile == filename) {
+                        const string& stackPath = this->lexerStack[i].currentFilePath;
+                        if ((!stackPath.empty() && stackPath == resolvedPath) || (stackPath.empty() && this->lexerStack[i].currentFile == filename)) {
                             evaluated = tempIdx + 1; // skip past the closing '>'
                             goto canContinueAgain;
                         }
                     }
 
-                    // 3. Store the actual filename in the new config (not tokens[evaluated+2].data)
-                    LexerConfig* file = new LexerConfig{0, 1, 1, filename, "", ""};
-                    lexerStack.push_back(*file);
+                    // push to lexer stack and increment lexer stack index
+                    lexerStack.push_back(LexerConfig{0, 1, 1, filename, resolvedPath, newSource});
                     this->lastAddedInLexerStackIndex++;
 
-                }
+                    // run the tokenization and preprocessing of the filename that was in #include
+                    vector<Token> newTokenList = this->startTokenization();
 
-                // make a new lexerConfig objet to hold deatails of the new file
-                // LexerConfig* file = new LexerConfig{0,1,1,tokens[evaluated+2].data,"",""};                
+                    int savedLineOffset = lineNumberOffset;
+                    string savedFileName = fileNameHelper;
+                    lineNumberOffset = 0;
+                    fileNameHelper = "";
 
-                // push to lexer stack
-                // lexerStack.push_back(*file);
+                    newTokenList = this->startPreprocessing(newTokenList);
 
-                // increment lexer stack index
-                // this->lastAddedInLexerStackIndex++;
+                    lineNumberOffset = savedLineOffset;
+                    fileNameHelper = savedFileName;
 
-                // var potentially to hold the new source file raw (if found)
-                string newSource;
-
-                // var to store filename that is inside < and >
-                string filename = "";
-
-                // move tempIdx to token just after < 
-                size_t tempIdx = evaluated + 3;
-
-                // keep updating file name it reaches > 
-                while(tempIdx < tokens.size() && tokens[tempIdx].type != OP_GREATER) {
-                    filename += tokens[tempIdx++].data;
-                    // tempIdx++;
-                }
-                
-                // look for the file from the hardcoded possible locations, and update found booleon
-                bool found = false;
-                string resolvedPath = "";
-                for (const string& path : includeSearchPaths) {
-                    string fullPath = path + "/" + filename;
-                    ifstream searchFile(fullPath);
-                    if (searchFile.is_open()) {
-                        stringstream buffer;
-                        buffer << searchFile.rdbuf();
-                        newSource = buffer.str();
-                        searchFile.close();
-                        error_code ec;
-                        resolvedPath = filesystem::canonical(fullPath, ec).string();
-                        if (ec) resolvedPath = fullPath;
-                        // cout << "CASE <> | Data copied to newSource from " << fullPath << "\n";
-                        found = true;
-                        break;
-                    }
-                }
-
-                // file not found, error
-                if (!found) {
-                    // cout << "Error < : Could not open " << filename << "\n";
-                    // cout << "Skipping " << filename << endl;
-
-                    // keep updating file name it reaches > 
-                    while(evaluated < tokens.size() && tokens[evaluated].type != OP_GREATER) {
-                        evaluated++;
-                        // tempIdx++;
-                    }
-                    evaluated++;
-
-                    goto canContinueAgain;
-                    
-                    // exit(1);a
-                }
-
-                if (pragmaOnceFiles.count(resolvedPath) > 0) {
+                    // pop finished header from lexer stack so unguarded headers can be included again
                     lexerStack.pop_back();
                     this->lastAddedInLexerStackIndex--;
-                    evaluated = tempIdx + 1;
+
+                    // copy the tokens in the final tokenList
+                    for(size_t i=0 ; i<newTokenList.size() ; i++){
+                        processedTokens.push_back(newTokenList[i]);
+                        tokenCount++;
+                    }
+
+                    // update evaluated for the current token list
+                    evaluated = tempIdx+1;
+
                     goto canContinueAgain;
                 }
-                this->lexerStack[lastAddedInLexerStackIndex].currentFilePath = resolvedPath;
-
-                
-                // this->source = newSource;
-                this->lexerStack[lastAddedInLexerStackIndex].currentSource = newSource;
-
-                // run the tokenization of the filename that was in #include
-                vector<Token> newTokenList = this->startTokenization();
-
-                int savedLineOffset = lineNumberOffset;
-                string savedFileName = fileNameHelper;
-                lineNumberOffset = 0;
-                fileNameHelper = "";
-
-                // testing it here
-                newTokenList = this->startPreprocessing(newTokenList);
-
-                lineNumberOffset = savedLineOffset;
-                fileNameHelper = savedFileName;
-
-                // copy the tokens in the final tokenList
-                for(size_t i=0 ; i<newTokenList.size() ; i++){                                        
-                    // cout << "Copied\n";
-                    processedTokens.push_back(newTokenList[i]);
-                    tokenCount++;
-                }
-
-                // evaluated += 5;                
-                // evaluated += tempIdx+1; // update evaluated for the current token list
-                evaluated = tempIdx+1; // update evaluated for the current token list
-
-                goto canContinueAgain;
                 
             } else if(evaluated+2 < tokens.size() && tokens[evaluated+2].type == STRING_LITERAL){
                 // #include "fileName.h"                
-
-                // check if this file is alr included in the stack to avoid double include                           
-                for(size_t i=0 ; i<=this->lastAddedInLexerStackIndex ; i++){
-                    if(this->lexerStack[i].currentFile == tokens[evaluated+2].data){
-                        evaluated += 3;
-                        // cout << "skipping in \" case\n";
-                        goto canContinueAgain;
-                    }
-                }
-                
-                // make a new lexerConfig objet to hold deatails of the new file
-                LexerConfig* file = new LexerConfig{0,1,1,tokens[evaluated+2].data,"",""};
-                
-                // push to lexer stack
-                lexerStack.push_back(*file);
-
-                // increment lexerStack index
-                this->lastAddedInLexerStackIndex++;
-
-                // generate new source file copying the content of new header file into the sring and update it to the source vector 
 
                 // var potentially to hold the new source file raw (if found)
                 string newSource;
@@ -311,25 +244,47 @@ vector<Token> Lexer::startPreprocessing(vector<Token>& tokens){
                     filename = filename.substr(1, filename.length() - 2);
                 }
                 
-                // try to open the file directly
-                ifstream inFile(filename);
+                bool found = false;
                 string resolvedPath = "";
 
-                // if file is opened directly, copy it to newSource in raw form
-                if (inFile.is_open()) {
-                    stringstream buffer;
-                    buffer << inFile.rdbuf();
-                    newSource = buffer.str();
-                    inFile.close();
-                    error_code ec;
-                    resolvedPath = filesystem::canonical(filename, ec).string();
-                    if (ec) resolvedPath = filename;
+                // 1. try to open relative to the currently active file's directory first
+                if (this->lastAddedInLexerStackIndex < this->lexerStack.size()) {
+                    const LexerConfig& currCfg = this->lexerStack[this->lastAddedInLexerStackIndex];
+                    string activePath = currCfg.currentFilePath.empty() ? currCfg.currentFile : currCfg.currentFilePath;
+                    filesystem::path parentDir = filesystem::path(activePath).parent_path();
+                    if (!parentDir.empty()) {
+                        string localPath = (parentDir / filename).string();
+                        ifstream localFile(localPath);
+                        if (localFile.is_open()) {
+                            stringstream buffer;
+                            buffer << localFile.rdbuf();
+                            newSource = buffer.str();
+                            localFile.close();
+                            error_code ec;
+                            resolvedPath = filesystem::canonical(localPath, ec).string();
+                            if (ec) resolvedPath = localPath;
+                            found = true;
+                        }
+                    }
+                }
 
-                    // cout << "CASE \"\" | Direct file open | Data copied to newSource\n";
-                } else {
-                    
-                    // here try to find the file from the direct include locations specified in vector includeSearchPaths
-                    bool found = false;
+                // 2. try to open the file directly from working directory
+                if (!found) {
+                    ifstream inFile(filename);
+                    if (inFile.is_open()) {
+                        stringstream buffer;
+                        buffer << inFile.rdbuf();
+                        newSource = buffer.str();
+                        inFile.close();
+                        error_code ec;
+                        resolvedPath = filesystem::canonical(filename, ec).string();
+                        if (ec) resolvedPath = filename;
+                        found = true;
+                    }
+                }
+
+                // 3. try to find the file from includeSearchPaths
+                if (!found) {
                     for (const string& path : includeSearchPaths) {
                         string fullPath = path + "/" + filename;
                         ifstream searchFile(fullPath);
@@ -341,45 +296,32 @@ vector<Token> Lexer::startPreprocessing(vector<Token>& tokens){
                             error_code ec;
                             resolvedPath = filesystem::canonical(fullPath, ec).string();
                             if (ec) resolvedPath = fullPath;
-                            // cout << "CASE \"\" | Data copied to newSource from " << fullPath << "\n";
-                            // cout << "Data = " << newSource << endl;
                             found = true;
                             break;
                         }
                     }
-
-                    // file not found, error
-                if (!found) {
-                    // cout << "Error \" : Could not open " << filename << "\n";
-                    // cout << "Skipping " << filename << endl;
-
-                    // keep updating file name it reaches > 
-                    while(evaluated < tokens.size() && tokens[evaluated].type != STRING_LITERAL) {
-                        evaluated++;
-                        // tempIdx++;
-                    }
-                    evaluated++;
-
-                    goto canContinueAgain;
-                    
-                    // exit(1)
-                }
                 }
 
-                if (pragmaOnceFiles.count(resolvedPath) > 0) {
-                    lexerStack.pop_back();
-                    this->lastAddedInLexerStackIndex--;
+                // skip if file not found or already marked with #pragma once
+                if (!found || pragmaOnceFiles.count(resolvedPath) > 0) {
                     evaluated += 3;
                     goto canContinueAgain;
                 }
-                this->lexerStack[lastAddedInLexerStackIndex].currentFilePath = resolvedPath;
 
-                // update this->srouce since tokenization reads this->source to generate tokens
-                // this->source = newSource;
-                this->lexerStack[lastAddedInLexerStackIndex].currentSource = newSource;
-                // cout << "Data = " << this->lexerStack[lastAddedInLexerStackIndex].currentSource << endl;
+                // check if this file is alr active in lexerStack to avoid circular include
+                for (size_t i = 0; i <= this->lastAddedInLexerStackIndex; i++) {
+                    const string& stackPath = this->lexerStack[i].currentFilePath;
+                    if ((!stackPath.empty() && stackPath == resolvedPath) || (stackPath.empty() && this->lexerStack[i].currentFile == filename)) {
+                        evaluated += 3;
+                        goto canContinueAgain;
+                    }
+                }
 
-                // perform tokenization on the new source
+                // push to lexer stack and increment lexerStack index
+                lexerStack.push_back(LexerConfig{0, 1, 1, filename, resolvedPath, newSource});
+                this->lastAddedInLexerStackIndex++;
+
+                // perform tokenization and preprocessing on the new source
                 vector<Token> newTokenList = this->startTokenization();
                 
                 int savedLineOffset = lineNumberOffset;
@@ -387,16 +329,17 @@ vector<Token> Lexer::startPreprocessing(vector<Token>& tokens){
                 lineNumberOffset = 0;
                 fileNameHelper = "";
 
-                // testing it here
                 newTokenList = this->startPreprocessing(newTokenList);
 
                 lineNumberOffset = savedLineOffset;
                 fileNameHelper = savedFileName;
-                // cout << "length of newTokenList = " << newTokenList.size() << endl;
+
+                // pop finished header from lexer stack so unguarded headers can be included again
+                lexerStack.pop_back();
+                this->lastAddedInLexerStackIndex--;
 
                 // copy the tokens in the final tokenList
                 for(size_t i=0 ; i<newTokenList.size() ; i++){                                        
-                    // cout << "Copied\n";
                     processedTokens.push_back(newTokenList[i]);
                     tokenCount++;
                 }
