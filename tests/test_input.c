@@ -193,6 +193,24 @@ int main() {
     int logic_sc_fail = 0;
 #endif
 
+    // N. Backslash-newline continuation line tracking
+#line 2000 "cont.c"
+#define ML_ADD(a, b) \
+    ((a) + \
+     (b))
+    int ml_val = ML_ADD(3, 4);
+    int after_ml_def = __LINE__;
+    // single comment continued \
+       still in comment
+    int after_sl_comm = __LINE__;
+    /* multi comment \
+       continued
+       end */
+    int after_ml_comm = __LINE__;
+    char* cont_str = "hello \
+world";
+    int after_str_cont = __LINE__;
+
     return 0;
 }
 #

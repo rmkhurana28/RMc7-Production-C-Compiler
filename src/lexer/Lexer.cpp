@@ -38,20 +38,27 @@ vector<Token> Lexer::startTokenization(){
         string& src = this->lexerStack[this->lastAddedInLexerStackIndex].currentSource;
         string cleanSource = "";
         cleanSource.reserve(src.length());
+        splicedLineCounts.assign(1, 0);
+        currentLogicalLine = 0;
 
         size_t i = 0;
         while (i < src.length()) {
             if (src[i] == '\\') {
                 // Check for Windows CRLF: \ + \r + \n
                 if (i + 2 < src.length() && src[i + 1] == '\r' && src[i + 2] == '\n') {
+                    splicedLineCounts.back()++;
                     i += 3; // skip '\', '\r', '\n'
                     continue;
                 }
                 // Check for Unix LF: \ + \n
                 else if (i + 1 < src.length() && src[i + 1] == '\n') {
+                    splicedLineCounts.back()++;
                     i += 2; // skip '\', '\n'
                     continue;
                 }
+            }
+            if (src[i] == '\n') {
+                splicedLineCounts.push_back(0);
             }
             cleanSource += src[i];
             i++;
@@ -81,7 +88,7 @@ vector<Token> Lexer::startTokenization(){
             if(this->getNextChar() == '/'){ // single line comment
                 this->handleSingleComment();
 
-                this->lexerStack[this->lastAddedInLexerStackIndex].currentLine++;
+                this->advanceLine();
                 this->lexerStack[this->lastAddedInLexerStackIndex].currentColumn = 1;
                 
                 continue;
@@ -138,7 +145,7 @@ vector<Token> Lexer::startTokenization(){
         else if(c == '^') tokenList.push_back(this->evaluatePowExp()); // starting is ^ , can lead to ^ or ^=
         else if(c == '\n'){ // end-line used to advance line number and reset column number
             this->advanceOne();
-            this->lexerStack[this->lastAddedInLexerStackIndex].currentLine++;
+            this->advanceLine();
             this->lexerStack[this->lastAddedInLexerStackIndex].currentColumn = 1;
         } else {
             // unrecognized character, skip it for now
@@ -150,6 +157,12 @@ vector<Token> Lexer::startTokenization(){
     // this->lastAddedInLexerStackIndex--;
 
     return tokenList;
+}
+
+void Lexer::advanceLine(){
+    int extra = (currentLogicalLine < splicedLineCounts.size()) ? splicedLineCounts[currentLogicalLine] : 0;
+    this->lexerStack[this->lastAddedInLexerStackIndex].currentLine += 1 + extra;
+    currentLogicalLine++;
 }
 
 string Lexer::isTokenValidDefineName(const Token& token){
@@ -608,7 +621,7 @@ void Lexer::handleMultiComment(){
     while(this->getCurrentChar() != '*' && this->lexerStack[this->lastAddedInLexerStackIndex].currentPos < this->lexerStack[this->lastAddedInLexerStackIndex].currentSource.length()){
         if(this->getCurrentChar() == '\n'){
 
-            this->lexerStack[this->lastAddedInLexerStackIndex].currentLine++;
+            this->advanceLine();
             this->lexerStack[this->lastAddedInLexerStackIndex].currentColumn = 1;
             
         }
@@ -618,7 +631,7 @@ void Lexer::handleMultiComment(){
     if(this->getCurrentChar() == '*'){ // * found , find closing /
         if(this->getCurrentChar() == '\n'){
 
-            this->lexerStack[this->lastAddedInLexerStackIndex].currentLine++;
+            this->advanceLine();
             this->lexerStack[this->lastAddedInLexerStackIndex].currentColumn = 1;
         
         }

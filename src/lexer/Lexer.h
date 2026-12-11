@@ -49,6 +49,10 @@ private:
     size_t lastAddedInLexerStackIndex = 0;
     int lineNumberOffset = 0;
     string fileNameHelper = "";
+    vector<int> splicedLineCounts;
+    size_t currentLogicalLine = 0;
+
+    void advanceLine();
     
     char getCurrentChar(); // return character at current position    
     char getNextChar(); // return character at just next position
