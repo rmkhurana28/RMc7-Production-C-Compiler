@@ -1600,23 +1600,36 @@ long long Lexer::performEvaluation(vector<Token>& parentTokens , size_t& index ,
         if(opTok.type == OP_QUESTION){
             index++;
 
-            expectedStack.push(OP_COLON);
+            /*
+                now, we need to decide which branch to evlauate, depending on the value of left                
+            */
 
-            // will stop at :
-            long long ifTrue = performEvaluation(parentTokens , index , 0);
-            
-            index++; // skip :
-            
-            expectedStack.pop();
-
-            long long ifFalse = performEvaluation(parentTokens , index , 0);
-
+            long long value;
 
             if(left){
-                left = ifTrue;
+                expectedStack.push(OP_COLON);
+                // will stop at :
+                value = performEvaluation(parentTokens , index , 0);
+
+                index++; // skip :
+
+                // add code to skip the next branch till EOF or current line ending 
+                ternarySkipHelper(parentTokens , index , END_OF_FILE);
+
+                expectedStack.pop();                   
             } else{
-                left = ifFalse;
+                // add code to skip till the :
+                ternarySkipHelper(parentTokens , index , OP_COLON);
+
+                index++; // skip :
+
+                value = performEvaluation(parentTokens , index , 0);
             }
+                                    
+            
+             
+
+            left = value;
 
             return left;
         }
@@ -1632,6 +1645,52 @@ long long Lexer::performEvaluation(vector<Token>& parentTokens , size_t& index ,
     return left;
 
 
+}
+
+void Lexer::ternarySkipHelper(vector<Token>& parentTokens , size_t& index , TokenType skipTillType){
+
+    stack<TokenType> myStack;
+    
+    TokenType currType;
+
+    // stop when stop token type is reached and stack is empty
+    while((index < parentTokens.size() && parentTokens[index].line == parentTokens[index-1].line) && (parentTokens[index].type != skipTillType || !myStack.empty())){
+        
+        if(skipTillType == END_OF_FILE && myStack.empty() && (parentTokens[index].type == RPAREN || parentTokens[index].type == OP_COLON)){
+            break;
+        }
+        
+        currType = parentTokens[index++].type;
+
+        if(currType == LPAREN) myStack.push(LPAREN);
+
+        if(currType == OP_QUESTION) myStack.push(OP_QUESTION);
+
+        if(currType == RPAREN) {
+            if(myStack.empty() || myStack.top() != LPAREN){
+                cout << "Ternary skip stack error-1\n";
+                exit(1);
+            } else 
+                myStack.pop();
+        }
+
+        if(currType == OP_COLON){
+            if(myStack.empty() || myStack.top() != OP_QUESTION){
+                cout << "Ternary skip stack error-2\n";
+                exit(1);
+            } else 
+                myStack.pop();
+        }
+
+    }
+    
+    if(!myStack.empty()){
+        cout << "Possible bound issue\n";
+        exit(1);
+    }
+    
+
+    return;
 }
 
 int Lexer::getPrecedenceCode(Token& myTok){

@@ -179,6 +179,13 @@ int main() {
     int PASTE3_XYZ(y, , 9) = 5;
     int multi_chain = PASTE3(v_, 1 + 2, 0);
 
+    // L. Ternary short-circuiting in #if
+#if (1 ? 5 : (1 / 0)) == 5 && (0 ? (1 / 0) : 7) == 7 && (1 ? (0 ? (1 / 0) : 9) : (1 / 0)) == 9
+    int tern_sc_ok = 1;
+#else
+    int tern_sc_fail = 0;
+#endif
+
     return 0;
 }
 #
