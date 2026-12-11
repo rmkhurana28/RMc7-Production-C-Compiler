@@ -786,16 +786,15 @@ vector<Token> Lexer::handleDefine(vector<Token>& tokens , Token& currToken , siz
         // processedTokens.push_back(currToken);
         retVector.push_back(currToken);
         // tokenCount++;
-        // if(nested_set.size() == 1) evaluated++;
+        evaluated++;
         
         return retVector;
     }
-    
-    nested_set.insert(currToken.data);
 
     // obj-expansion
     if((defMap.count(currToken.data) > 0 && funcDefMap.count(currToken.data) == 0)
         || (defMap.count(currToken.data) > 0 && funcDefMap.count(currToken.data) > 0 && (evaluated+1 < tokens.size() && tokens[evaluated+1].type != LPAREN))){
+        nested_set.insert(currToken.data);
         // it is in defMap and not in func def map, hence it is obj expansion          
         // it is in defMap and also in func def map, but doesnt have ( just after name, hence it is obj expansion     
         
@@ -805,17 +804,16 @@ vector<Token> Lexer::handleDefine(vector<Token>& tokens , Token& currToken , siz
         */
 
         for(auto repToken : defMap[currToken.data]){
-            if(isTokenValidDefineName(repToken) != ""){
-                vector<Token> mySecondArray = handleDefine(tokens , repToken, evaluated);
-                addSecondAfterFirstVector(retVector , mySecondArray);
-            } else{
-                // processedTokens.push_back(repToken);
-                retVector.push_back(repToken);
-                // tokenCount++;                                            
-            }
+            repToken.line = currToken.line;
+            repToken.fileName = currToken.fileName;
+            repToken.filePath = currToken.filePath;
+            retVector.push_back(repToken);
         }
 
-        if(nested_set.size() == 1) evaluated++;
+        evaluated++;
+
+        // Rescan the object-macro expansion (while currToken remains in nested_set)
+        retVector = startPreprocessing(retVector);
         
         
     } 
@@ -901,6 +899,24 @@ vector<Token> Lexer::handleDefine(vector<Token>& tokens , Token& currToken , siz
             replacement.push_back(vaTokens);
             configHelper.args.push_back("__VA_ARGS__");
         }
+
+        // Pre-expand arguments used in normal substitutions before blocking currToken in nested_set
+        vector<vector<Token>> expandedReplacement = replacement;
+        vector<bool> needExpand(configHelper.args.size(), false);
+        for(size_t i = 0; i < configHelper.tokList.size(); i++){
+            bool isStringified = (i > 0 && configHelper.tokList[i-1].type == OP_HASH && !(i >= 2 && configHelper.tokList[i-2].type == OP_HASH));
+            bool isLeftOfPaste = (i + 2 < configHelper.tokList.size() && configHelper.tokList[i+1].type == OP_HASH && configHelper.tokList[i+2].type == OP_HASH);
+            bool isRightOfPaste = (i >= 2 && configHelper.tokList[i-1].type == OP_HASH && configHelper.tokList[i-2].type == OP_HASH);
+            if(!isStringified && !isLeftOfPaste && !isRightOfPaste){
+                int argIdx = indexOfStringIfExist(configHelper.args, configHelper.tokList[i].data);
+                if(argIdx != -1) needExpand[argIdx] = true;
+            }
+        }
+        for(size_t k = 0; k < configHelper.args.size(); k++){
+            if(needExpand[k]) expandedReplacement[k] = startPreprocessing(expandedReplacement[k]);
+        }
+
+        nested_set.insert(currToken.data);
 
         // now we have the arguments saved in sequence in replacement, that is a vector of vector
         // now we will replace it if required
@@ -1141,10 +1157,10 @@ vector<Token> Lexer::handleDefine(vector<Token>& tokens , Token& currToken , siz
                     } else{
                         // it is argument, replace the tokens now
 
-                        // go through all tokens of corresponding index vector of tokens taht need to be replaced
-                        for(size_t j=0 ; j<replacement[index].size() ; j++){
-                            // processedTokens.push_back(replacement[index][j]);
-                            retVector.push_back(replacement[index][j]);
+                        // go through all tokens of corresponding pre-expanded argument
+                        for(size_t j=0 ; j<expandedReplacement[index].size() ; j++){
+                            // processedTokens.push_back(expandedReplacement[index][j]);
+                            retVector.push_back(expandedReplacement[index][j]);
                             // tokenCount++;
                         }
                     }
@@ -1160,10 +1176,10 @@ vector<Token> Lexer::handleDefine(vector<Token>& tokens , Token& currToken , siz
 
         evaluated += idx;
 
-        nested_set.erase(currToken.data);
-        
-        // Rescan the assembled body to expand any nested macro calls
+        // Rescan the assembled body to expand any nested macro calls (while currToken blocks recursion)
         retVector = startPreprocessing(retVector);
+
+        nested_set.erase(currToken.data);
 
         // push to token array for now
         // processedTokens.push_back(currToken);
@@ -1178,9 +1194,7 @@ vector<Token> Lexer::handleDefine(vector<Token>& tokens , Token& currToken , siz
         // processedTokens.push_back(currToken);
         retVector.push_back(currToken);
         // tokenCount++;
-        if(nested_set.size() == 1) evaluated++;
-
-        nested_set.erase(currToken.data);
+        evaluated++;
 
         return retVector;
     }

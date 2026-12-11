@@ -211,6 +211,36 @@ int main() {
 world";
     int after_str_cont = __LINE__;
 
+    // O. Object-like macros with built-ins, nested function-like calls, mutual recursion, and normal vars
+#define OBJ_LINE __LINE__
+#define OBJ_FILE __FILE__
+#define OBJ_ADD ADD(10, 20)
+#define OBJ_QUAD QUAD(5)
+#define MUT_A MUT_B
+#define MUT_B MUT_A
+#define OBJ_VAR normal_var + 1
+    int obj_line_val = OBJ_LINE;
+    char* obj_file_val = OBJ_FILE;
+    int obj_fn_1 = OBJ_ADD;
+    int obj_fn_2 = OBJ_QUAD;
+    int mut_val = MUT_A;
+    int normal_var = 0;
+    int obj_var_val = OBJ_VAR;
+
+    // P. Self-referential / mutually recursive function-like macros + 1.1 combinations
+#define SELF_FN(x) SELF_FN(x)
+#define MUT_FN_A(x) MUT_FN_B(x)
+#define MUT_FN_B(x) MUT_FN_A(x)
+#define OBJ_SELF SELF_FN(OBJ_LINE)
+#define DOUBLE_IN_OBJ DOUBLE(DOUBLE(OBJ_LINE))
+    int self_1 = SELF_FN(5);
+    int self_2 = SELF_FN(ADD(1, 2));
+    int self_3 = SELF_FN(SELF_FN(7));
+    int mut_fn = MUT_FN_A(9);
+    int obj_self_val = OBJ_SELF;
+    int dbl_obj = DOUBLE_IN_OBJ;
+    char* str_unexp = TO_STR(OBJ_LINE);
+
     return 0;
 }
 #
