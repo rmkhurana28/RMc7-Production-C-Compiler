@@ -167,7 +167,7 @@ int main() {
 #define PASTE3(a, b, c) a ## b ## c
 #define PASTE3_XYZ(x, y, z) x ## y ## z
     char* str_space = TO_STR(a + b);
-    // char* str_empty = TO_STR(); // hits Category 1 #3 (empty 1-arg call)
+    char* str_empty = TO_STR();
     char* str_esc_s = TO_STR("hello\n");
     char* str_esc_c = TO_STR('\n');
     char* str_quote_c = TO_STR('"');

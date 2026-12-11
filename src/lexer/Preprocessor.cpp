@@ -861,6 +861,12 @@ vector<Token> Lexer::handleDefine(vector<Token>& tokens , Token& currToken , siz
             
         }
 
+        if(replacement.empty() && configHelper.args.size() == 1){
+            // expected arg is 1, but given is 0, so add 1 manually as empty arg
+
+            replacement.push_back({});
+        }
+
         idx++; // skip closing )
 
         // check argument count: exact match for normal macros, at least named arguments for variadic macros
