@@ -36,6 +36,11 @@ typedef struct FuncMacroConfig{
     
 } FuncMacroConfig;
 
+struct IfVal {
+    unsigned long long val;
+    bool isUnsigned;
+};
+
 class Lexer {
 private:
     // string source; // entire code text
@@ -112,7 +117,7 @@ public:
 
     bool evaluateIfExpr(vector<Token>& parentTokens , size_t& currIndex);
 
-    long long performEvaluation(vector<Token>& parentTokens , size_t& index , int currPrecedence);
+    IfVal performEvaluation(vector<Token>& parentTokens , size_t& index , int currPrecedence);
 
     void ternarySkipHelper(vector<Token>& parentTokens , size_t& index , TokenType skipTillType);
 
@@ -120,7 +125,7 @@ public:
 
     int getPrecedenceCode(Token& myTok);
 
-    long long performCalculation(long long left , long long right , Token& opTok);
+    IfVal performCalculation(IfVal left , IfVal right , Token& opTok);
 
     void convertToInt(Token& victimTok);
 

@@ -7,6 +7,7 @@
 #include <filesystem>
 #include <ctime>
 #include <cstdlib>
+#include <climits>
 
 using namespace std;
 
@@ -1482,7 +1483,7 @@ bool Lexer::evaluateIfExpr(vector<Token>& parentTokens , size_t& currIndex){
     
     currIndex = idx;
     
-    return performEvaluation(newTokens,myIndex,0);
+    return performEvaluation(newTokens,myIndex,0).val != 0;
 
 
     // while(currIndex < parentTokens.size() && parentTokens[currIndex].line == parentTokens[currIndex-1].line){
@@ -1493,11 +1494,11 @@ bool Lexer::evaluateIfExpr(vector<Token>& parentTokens , size_t& currIndex){
     // return true;
 }
 
-long long Lexer::performEvaluation(vector<Token>& parentTokens , size_t& index , int currPrecedence){
+IfVal Lexer::performEvaluation(vector<Token>& parentTokens , size_t& index , int currPrecedence){
     
     static stack<TokenType> expectedStack;
 
-    long long left = -1;
+    IfVal left = {0ULL, false};
 
     if(parentTokens[index].type == LPAREN){
         expectedStack.push(RPAREN);
@@ -1516,11 +1517,12 @@ long long Lexer::performEvaluation(vector<Token>& parentTokens , size_t& index ,
         left = performEvaluation(parentTokens , index , 12);
 
         if(unaryOpTokenType == OP_MINUS){
-            left = -left;
+            left.val = 0ULL - left.val;
         } else if(unaryOpTokenType == OP_NOT){
-            left = !left;
+            left.val = (left.val == 0) ? 1ULL : 0ULL;
+            left.isUnsigned = false;
         } else if(unaryOpTokenType == OP_TILDE){
-            left = ~left;
+            left.val = ~left.val;
         } 
         // else if(unaryOpTokenType == OP_PLUS){ // OP_PLUS does noting to left, so can completely ignore it
         //     left = +left;
@@ -1529,8 +1531,9 @@ long long Lexer::performEvaluation(vector<Token>& parentTokens , size_t& index ,
 
     }
     else{
-        // convert string to long long
-        left = stoll(parentTokens[index++].data);
+        const string& tokData = parentTokens[index++].data;
+        bool isUnsigned = !tokData.empty() && tokData.back() == 'U';
+        left = {stoull(tokData), isUnsigned};
     }
 
     
@@ -1578,9 +1581,9 @@ long long Lexer::performEvaluation(vector<Token>& parentTokens , size_t& index ,
                 now, we need to decide which branch to evlauate, depending on the value of left                
             */
 
-            long long value;
+            IfVal value;
 
-            if(left){
+            if(left.val){
                 expectedStack.push(OP_COLON);
                 // will stop at :
                 value = performEvaluation(parentTokens , index , 0);
@@ -1617,9 +1620,9 @@ long long Lexer::performEvaluation(vector<Token>& parentTokens , size_t& index ,
         if(nextPred == 3){
             // skip right if left is false
 
-            if(left) goto continueEvaluation;
+            if(left.val) goto continueEvaluation;
 
-            left = 0;
+            left = {0ULL, false};
 
             // skip right side now
             extraSkipHelper(parentTokens , index , 3);
@@ -1629,9 +1632,9 @@ long long Lexer::performEvaluation(vector<Token>& parentTokens , size_t& index ,
         if(nextPred == 2){
             // skip right if left is true
             
-            if(!left) goto continueEvaluation;
+            if(!left.val) goto continueEvaluation;
 
-            left = 1;
+            left = {1ULL, false};
 
             // skip rihgt side now  
             extraSkipHelper(parentTokens , index , 2);
@@ -1640,7 +1643,7 @@ long long Lexer::performEvaluation(vector<Token>& parentTokens , size_t& index ,
 
         continueEvaluation:
 
-        long long right = performEvaluation(parentTokens , index , nextPred);
+        IfVal right = performEvaluation(parentTokens , index , nextPred);
 
         left = performCalculation(left , right, opTok);
     }
@@ -1793,36 +1796,48 @@ int Lexer::getPrecedenceCode(Token& myTok){
 }
 
 
-long long Lexer::performCalculation(long long left , long long right , Token& opTok){
+IfVal Lexer::performCalculation(IfVal left , IfVal right , Token& opTok){
+    bool isUns = left.isUnsigned || right.isUnsigned;
+    long long sLeft = static_cast<long long>(left.val);
+    long long sRight = static_cast<long long>(right.val);
+
     switch(opTok.type){
-        case OP_STAR:       return left * right;
+        case OP_STAR:       return {left.val * right.val, isUns};
         case OP_SLASH:
-            if(right == 0){ cout << "Division by zero in #if expression\n"; exit(1); }
-            return left / right;
+            if(right.val == 0){ cout << "Division by zero in #if expression\n"; exit(1); }
+            if(isUns) return {left.val / right.val, true};
+            if(sLeft == LLONG_MIN && sRight == -1) return {static_cast<unsigned long long>(LLONG_MIN), false};
+            return {static_cast<unsigned long long>(sLeft / sRight), false};
         case OP_PERCENT:
-            if(right == 0){ cout << "Modulo by zero in #if expression\n"; exit(1); }
-            return left % right;
+            if(right.val == 0){ cout << "Modulo by zero in #if expression\n"; exit(1); }
+            if(isUns) return {left.val % right.val, true};
+            if(sLeft == LLONG_MIN && sRight == -1) return {0ULL, false};
+            return {static_cast<unsigned long long>(sLeft % sRight), false};
 
-        case OP_PLUS:       return left + right;
-        case OP_MINUS:      return left - right;
+        case OP_PLUS:       return {left.val + right.val, isUns};
+        case OP_MINUS:      return {left.val - right.val, isUns};
 
-        case OP_LSHIFT:     return left << right;
-        case OP_RSHIFT:     return left >> right;
+        case OP_LSHIFT:
+            if((!right.isUnsigned && sRight < 0) || right.val >= 64){ cout << "Invalid shift count in #if expression\n"; exit(1); }
+            return {left.val << right.val, left.isUnsigned};
+        case OP_RSHIFT:
+            if((!right.isUnsigned && sRight < 0) || right.val >= 64){ cout << "Invalid shift count in #if expression\n"; exit(1); }
+            return {left.isUnsigned ? (left.val >> right.val) : static_cast<unsigned long long>(sLeft >> right.val), left.isUnsigned};
 
-        case OP_LESS:       return left < right;
-        case OP_LESS_EQ:    return left <= right;
-        case OP_GREATER:    return left > right;
-        case OP_GREATER_EQ: return left >= right;
+        case OP_LESS:       return {(isUns ? (left.val < right.val) : (sLeft < sRight)) ? 1ULL : 0ULL, false};
+        case OP_LESS_EQ:    return {(isUns ? (left.val <= right.val) : (sLeft <= sRight)) ? 1ULL : 0ULL, false};
+        case OP_GREATER:    return {(isUns ? (left.val > right.val) : (sLeft > sRight)) ? 1ULL : 0ULL, false};
+        case OP_GREATER_EQ: return {(isUns ? (left.val >= right.val) : (sLeft >= sRight)) ? 1ULL : 0ULL, false};
 
-        case OP_EQ_EQ:      return left == right;
-        case OP_NOT_EQ:     return left != right;
+        case OP_EQ_EQ:      return {(left.val == right.val) ? 1ULL : 0ULL, false};
+        case OP_NOT_EQ:     return {(left.val != right.val) ? 1ULL : 0ULL, false};
 
-        case OP_AND:        return left & right;
-        case OP_XOR:        return left ^ right;
-        case OP_OR:         return left | right;
+        case OP_AND:        return {left.val & right.val, isUns};
+        case OP_XOR:        return {left.val ^ right.val, isUns};
+        case OP_OR:         return {left.val | right.val, isUns};
 
-        case OP_AND_AND:    return (left != 0) && (right != 0);
-        case OP_OR_OR:      return (left != 0) || (right != 0);
+        case OP_AND_AND:    return {((left.val != 0) && (right.val != 0)) ? 1ULL : 0ULL, false};
+        case OP_OR_OR:      return {((left.val != 0) || (right.val != 0)) ? 1ULL : 0ULL, false};
 
         default:
             cout << "Invalid operator in #if expression: " << opTok.data << "\n";
@@ -1841,10 +1856,15 @@ void Lexer::convertToInt(Token& victimTok){
 
     if(victimTok.type == INT_LITERAL){
         string numStr = victimTok.data;
+        bool isUnsigned = false;
         while(!numStr.empty() && (numStr.back() == 'u' || numStr.back() == 'U' || numStr.back() == 'l' || numStr.back() == 'L')){
+            if(numStr.back() == 'u' || numStr.back() == 'U') isUnsigned = true;
             numStr.pop_back();
         }
-        val = static_cast<long long>(stoull(numStr, nullptr, 0));
+        unsigned long long uval = stoull(numStr, nullptr, 0);
+        if(uval > static_cast<unsigned long long>(LLONG_MAX)) isUnsigned = true;
+        victimTok.data = isUnsigned ? (to_string(uval) + "U") : to_string(static_cast<long long>(uval));
+        return;
     } else if(victimTok.type == CHAR_LITERAL){
         string inner = victimTok.data.size() >= 2 ? victimTok.data.substr(1, victimTok.data.size() - 2) : "";
         if(inner.empty()){
