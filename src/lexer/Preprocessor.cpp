@@ -135,7 +135,7 @@ vector<Token> Lexer::startPreprocessing(vector<Token>& tokens){
                     }
 
                     // token after it must be >
-                    if(tokens[tempIdx].type != OP_GREATER){
+                    if(tempIdx >= tokens.size() || tokens[tempIdx].type != OP_GREATER){
                         cout << "Expected > here\n";
                         exit(1);
                     }
@@ -830,127 +830,168 @@ vector<Token> Lexer::startPreprocessing(vector<Token>& tokens){
     return processedTokens;
 }
 
+// func handling #define
 vector<Token> Lexer::handleDefine(vector<Token>& tokens , Token& currToken , size_t& evaluated){
-
-    // cout << "Handle define called\n";
-
-    vector<Token> retVector;
-
-    // here, currToken = tokens[evaluated]
-
-    /*
-        currently this func is kind of handling nested obj-expansion, but not plannig to support 100% nested coverage of func macro expansion in current version of rmc7, will be added in future versions
-
-        UPDATE: nested func macro support added in preprocessor_v1.3
-    */
-
     
+    // final vector of tokens that will be returned
+    vector<Token> retVector;        
+    
+    // nested set helper to avoid infinite cycles
     static unordered_set<string> nested_set;
 
+    // if alr exists in nested set,return
     if(nested_set.count(currToken.data) > 0) {
-        // processedTokens.push_back(currToken);
+        // add to retVector        
         retVector.push_back(currToken);
-        // tokenCount++;
+        
+        // advance the index
         evaluated++;
         
+        // return the vector
         return retVector;
     }
 
-    // obj-expansion
+    // obj-expansion case
     if((defMap.count(currToken.data) > 0 && funcDefMap.count(currToken.data) == 0)
         || (defMap.count(currToken.data) > 0 && funcDefMap.count(currToken.data) > 0 && (evaluated+1 < tokens.size() && tokens[evaluated+1].type != LPAREN))){
+        
+            
+        // add to nested set
         nested_set.insert(currToken.data);
-        // it is in defMap and not in func def map, hence it is obj expansion          
-        // it is in defMap and also in func def map, but doesnt have ( just after name, hence it is obj expansion     
         
         /*
-            whats happenig here is pretty straight forward
-            when expnding the obj-macro, i m checking the new word to be a macro or not, if it is, call expansion as nested, if not, add it to the processed tokens
-        */
+            it is in defMap and not in func def map, hence it is obj expansion          
+            it is in defMap and also in func def map, but doesnt have ( just after name, hence it is obj expansion     
+        */                                
 
+        // for each token in the value part of the defMap, add to retVector
         for(auto repToken : defMap[currToken.data]){
+
+            // updating line number, fileName and filePath
             repToken.line = currToken.line;
             repToken.fileName = currToken.fileName;
             repToken.filePath = currToken.filePath;
+
+            // add to vector
             retVector.push_back(repToken);
         }
 
+        // advance the token
         evaluated++;
 
         // Rescan the object-macro expansion (while currToken remains in nested_set)
         retVector = startPreprocessing(retVector);
-        if(!retVector.empty()) retVector[0].hasLeadingSpace = currToken.hasLeadingSpace;
-        
+
+        // update the leading space booleon
+        if(!retVector.empty()) retVector[0].hasLeadingSpace = currToken.hasLeadingSpace;        
         
     } 
-    // func expansion
+    
+    // func-expansion case
     else if(defMap.count(currToken.data) == 0 && funcDefMap.count(currToken.data) > 0 && evaluated+1 < tokens.size() && tokens[evaluated+1].type == LPAREN) {
-        // it is not in defMap, it is in func def map, and also has ( right after name (next token), hence it is func expansion
+        // it is not in defMap, it is in func def map, and also has ( right after name (next token), hence it is func expansion           
 
-        cout << "Inside func expansion at " << currToken.data << " \n";        
-
+        // int to keep track of brackets inside arguments
         int bracCount = 0;
 
+        // copy the func config as helper
         auto configHelper = funcDefMap[currToken.data];
         
+        // copy current token
         Token callSiteTok = currToken;
+        
+        // skip func name and opening (
+        evaluated += 2; 
 
-        evaluated += 2; // skip func name and opening (
-
+        // helper index for lookup
         int idx = 0;
 
+        // vector to store the arguments in sequence
         vector<vector<Token>> replacement;
-        vector<Token> argCommas;
+
+        // used for calculation of leading space
+        vector<Token> argCommas;        
 
         // parse arguments till closing ) when bracCount is also 0
-        while(tokens[evaluated+idx].type != RPAREN || bracCount != 0){
+        while(evaluated+idx < tokens.size() && (tokens[evaluated+idx].type != RPAREN || bracCount != 0)){
             
+            // helper vector to store multiple tokens 
             vector<Token> helperList;
-            while((tokens[evaluated+idx].type != COMMA || bracCount != 0) && (tokens[evaluated+idx].type != RPAREN || bracCount != 0)){
 
+            // keep adding till it is , or )
+            while(evaluated+idx < tokens.size() && (tokens[evaluated+idx].type != COMMA || bracCount != 0) && (tokens[evaluated+idx].type != RPAREN || bracCount != 0)){
+
+                // incremenet bracket count if it is (
                 if(tokens[evaluated+idx].type == LPAREN) bracCount++;
+
+                // decremenet bracket count if it is )
                 if(tokens[evaluated+idx].type == RPAREN) bracCount--;
                 
+                // push token to helper list and increment the idx
                 helperList.push_back(tokens[evaluated+idx++]);
             }
 
+            // push helperList to replacment
             replacement.push_back(helperList);
+
+            // clear helperList to be used again
             helperList.clear();
 
-            if(tokens[evaluated+idx].type == COMMA) {
+            // if next token is , evaluate further arguments
+            if(evaluated+idx < tokens.size() && tokens[evaluated+idx].type == COMMA) {
+
+                // added as helper for leadng space
                 if(bracCount == 0) argCommas.push_back(tokens[evaluated+idx]);
-                idx++; // skip ,
 
-                if(tokens[evaluated+idx].type == RPAREN && bracCount == 0) replacement.push_back({}); // fix for the last arg being empty
+                // skip ,
+                idx++; 
+
+                // fix for the last arg being empty
+                if(evaluated+idx < tokens.size() && tokens[evaluated+idx].type == RPAREN && bracCount == 0) replacement.push_back({}); 
             }
-
             
         }
 
-        if(replacement.empty() && configHelper.args.size() == 1){
-            // expected arg is 1, but given is 0, so add 1 manually as empty arg
+        // expected ) when the while loop ends
+        if(evaluated+idx >= tokens.size() || tokens[evaluated+idx].type != RPAREN){
+            cout << "Expected ) here now\n";
+            exit(1);
+        }
 
+        // expected arg is 1, but given is 0, so add 1 manually as empty arg
+        if(replacement.empty() && configHelper.args.size() == 1){            
             replacement.push_back({});
         }
 
-        idx++; // skip closing )
+        // skip closing )
+        idx++; 
 
         // check argument count: exact match for normal macros, at least named arguments for variadic macros
         if(!configHelper.isVariadic){
+
+            // expected same number of arguments
             if(replacement.size() != configHelper.args.size()){
                 cout << "number of arguments not matching\n";
                 exit(1);
             }
         } else {
+            // expected minimum number of arguments
             if(replacement.size() < configHelper.args.size()){
                 cout << "too few arguments for variadic macro\n";
                 exit(1);
             }
 
+            // count of expected args
             size_t namedCount = configHelper.args.size();
+
+            // helper vector for varaidic arg calculation
             vector<Token> vaTokens;
 
-            for(size_t k = namedCount; k < replacement.size(); k++){
+            /*
+                getting all the variadic args in positon
+            */
+            
+            for(size_t k = namedCount; k < replacement.size(); k++){                
                 if(k > namedCount){
                     Token commaTok = (k - 1 < argCommas.size()) ? argCommas[k - 1] : tokens[evaluated];
                     commaTok.type = COMMA;
@@ -982,29 +1023,31 @@ vector<Token> Lexer::handleDefine(vector<Token>& tokens , Token& currToken , siz
             }
         }
         for(size_t k = 0; k < configHelper.args.size(); k++){
-            if(needExpand[k]) expandedReplacement[k] = startPreprocessing(expandedReplacement[k]);
+            if(needExpand[k]) expandedReplacement[k] = startPreprocessing(expandedReplacement[k]); // do preprocessing if required
         }
 
+        // insert to nested set
         nested_set.insert(currToken.data);
 
         // now we have the arguments saved in sequence in replacement, that is a vector of vector
         // now we will replace it if required
 
         // go through all tokens in value part and replace if arguments are matched
-        for(size_t i=0 ; i<configHelper.tokList.size() ; i++){            
-            
+        for(size_t i=0 ; i<configHelper.tokList.size() ; i++){                        
 
             // single hash case, convert arg to string
-            if(configHelper.tokList[i].type == OP_HASH && i + 1 < configHelper.tokList.size() && indexOfStringIfExist(configHelper.args , configHelper.tokList[i+1].data) != -1){
-                
+            if(configHelper.tokList[i].type == OP_HASH && i+1 < configHelper.tokList.size() && indexOfStringIfExist(configHelper.args , configHelper.tokList[i+1].data) != -1){                
 
                 // index of parameter needs to be replaced and also converted to string
                 int helperIdx = indexOfStringIfExist(configHelper.args , configHelper.tokList[i+1].data);
 
+                // added to add " in the myStr
                 string myStr = "\"";
 
                 // go through all corresponding index vector of tokens that needs to be replaced
                 for(size_t j=0 ; j<replacement[helperIdx].size() ; j++){
+
+                    // insert space if required
                     if(j > 0 && replacement[helperIdx][j].hasLeadingSpace){
                         myStr += " ";
                     }
@@ -1013,266 +1056,267 @@ vector<Token> Lexer::handleDefine(vector<Token>& tokens , Token& currToken , siz
                     if(replacement[helperIdx][j].type != STRING_LITERAL && replacement[helperIdx][j].type != CHAR_LITERAL){
                         myStr += replacement[helperIdx][j].data;
                     } else{                        
-                        // myStr += "\\"; // add \ to avoid syntax error
-                        
-                        // myStr += replacement[helperIdx][j].data; // add the entire string literal data
-                        {
-                            for(char& c : replacement[helperIdx][j].data){
-                                //
-                                if(c == '\\' || c == '\"'){ // if character is \ or " , add escaping sequence just before them
-                                    myStr += '\\';
-                                } 
-                                myStr += c;
-                            }
-                        }
-                        
-                        // myStr.pop_back(); // remove the last "
-                        // myStr += "\\"; // insert another \ to avoid syntax error
-                        // myStr += "\""; // add closing " back to validate the string
+                        // for string literal, copy character by character respecting the \ and " in the string                        
+                                                                      
+                        for(char& c : replacement[helperIdx][j].data){
+                            if(c == '\\' || c == '\"'){ // if character is \ or " , add escaping sequence just before them
+                                myStr += '\\';
+                            } 
+                            myStr += c;
+                        }                        
+                                                
                     }
                 }
                 
+                // add closing "
                 myStr += "\"";
                 
+                // generate new token and update it accordingly
                 Token newTok = tokens[evaluated];
                 newTok.type = STRING_LITERAL;
                 newTok.data = myStr;
                 newTok.hasLeadingSpace = configHelper.tokList[i].hasLeadingSpace;
 
-                // processedTokens.push_back(newTok);
-                retVector.push_back(newTok);
-                // tokenCount++;
+                // push to retVector
+                retVector.push_back(newTok);                
 
                 i++; // for skiping 1 extra token, that is parameter name
 
                 continue;
-            } else {
-                if(i + 2 < configHelper.tokList.size() && configHelper.tokList[i+1].type == OP_HASH && configHelper.tokList[i+2].type == OP_HASH){
-                    // next token is ##, hence current token and the next token after ## will be merged
+            } 
 
-                    /*
-                        before we attach the 2 tokens together, need to check if they (as independent tokens) are matching some arg or not
-                        if yes, then replace them first and then proceed to attach them
-                        if not, ignore it
-                    */
+            // double hash case
+            else if(i + 2 < configHelper.tokList.size() && configHelper.tokList[i+1].type == OP_HASH && configHelper.tokList[i+2].type == OP_HASH){
+                // next token is ##, hence current token and the next token after ## will be merged
+                
+                /*
+                    before we attach the 2 tokens together, need to check if they (as independent tokens) are matching some arg or not
+                    if yes, then replace them first and then proceed to attach them
+                    if not, ignore it                
+                */
 
-                    // booleon to check if current evaluation is for chained hash or not
-                    bool chainedDoubleHash = false;
+                // booleon to check if current evaluation is for chained hash or not
+                bool chainedDoubleHash = false;
+                
+                // helper for leading space
+                bool pasteLeadingSpace = configHelper.tokList[i].hasLeadingSpace;
 
-                    bool pasteLeadingSpace = configHelper.tokList[i].hasLeadingSpace;
-                    string str1 = configHelper.tokList[i].data;
+                // str1 initialization
+                // str1 to store the left side token of the ##
+                string str1 = configHelper.tokList[i].data;
+                
+                workForChainedAgain:
+                // str2 to store the right side token of the ##
+                string str2 = configHelper.tokList[i+3].data;
+
+                // helper vector to push tokens later after attaching the 2 tokens if obtained via arg matching and expansion in just-below block
+                vector<Token> pushLater;
+
+                // arg-match check
+                {
+                    // left idx as checker
+                    int leftIdx = -1;
+
+                    // skip if evaluation is for chained hash
+                    if(!chainedDoubleHash) leftIdx = indexOfStringIfExist(configHelper.args , str1); 
                     
-                    workForChainedAgain:
+                    // get index of right token ID
+                    int rightIdx = indexOfStringIfExist(configHelper.args , str2);
+                
+                    // none of them are argument, can safely skip this section
+                    if(leftIdx == -1 && rightIdx == -1) goto notAnArg;
 
-                    string str2 = configHelper.tokList[i+3].data;
+                    // if left token is arg, expand 
+                    if(leftIdx != -1) {
+                        // replace i(th) index token with the tokens of replacement at that index and treat the last index as the one that will be attached
 
-                    vector<Token> pushLater;
-
-                    {
-                        int leftIdx = -1;
-
-                        if(!chainedDoubleHash) leftIdx = indexOfStringIfExist(configHelper.args , str1); // skip if evaluation is for chained hash
-                        
-                        int rightIdx = indexOfStringIfExist(configHelper.args , str2);
-                    
-                        if(leftIdx == -1 && rightIdx == -1) goto notAnArg;
-
-                        if(leftIdx != -1) {
-                            // replace i(th) index token with the tokens of replacement at that index and treat the last index as the one that will be attached
-
-                            if (replacement[leftIdx].empty()) str1 = "";
-                            else{
-                                for(size_t j=0 ; j<replacement[leftIdx].size() ; j++){
-                                    if(j == replacement[leftIdx].size()-1){
-                                        // this is the last token in the replacement list, this will be attached 
-
-                                        str1 = replacement[leftIdx][j].data;                                    
-
-                                        continue;
-                                    }
-
-                                    // processedTokens.push_back(replacement[leftIdx][j]);
-                                    retVector.push_back(replacement[leftIdx][j]);
-                                    // tokenCount++;                                
-                                    continue;
-                                }
-                            }
-                            
-                            
-                        }
-
-                        if(rightIdx != -1){
-                            // replace i+3(rd) index token with the tokens of replacement at that index and treat the first index as the one that will be attached
-
-                            if(replacement[rightIdx].empty()) str2 = "";
-                            else{
-                                for(size_t j=replacement[rightIdx].size()-1 ; j>0 ; j--){
-                                    
-
-                                    // processedTokens.push_back(replacement[rightIdx][j]);
-                                    // tokenCount++;
-                                    pushLater.push_back(replacement[rightIdx][j]);
-                                    continue;
-                                }
-
-                                // this is the first token in replacemnent list, this will be attached
-                                str2 = replacement[rightIdx][0].data;
-                            }
-
-                            
-                                
-                            
-                        }
-
-                    }
-
-                    notAnArg:
-                    
-                    // store the data of token before ##
-                    string strMerge = str1;
-                    
-                    // add the data of token after ##
-                    strMerge += str2;
-
-                    /*
-                        now, we need to validate this new strMerge to check if it is allowed string or not and what type is it and allocate it accordingly
-                    */
-
-                    // validation part comes below
-                    /* <Validation algo/func here> */
-
-                    TokenType merTokType;
-                    Token newTok;
-
-
-                    bool strMergerEmpty = strMerge.empty();
-                    
-                    if(strMergerEmpty){ // when combinaiton of ## is empty, skip the token
-                        goto skipTokenAddition; 
-                    }
-                    
-
-                    merTokType = isCombinedStringValid(strMerge);
-                    if(merTokType == ERROR){
-                        cout << "String combined wiht ## is NOT valid\n";
-                        exit(1);
-                    } 
-
-                    // now, its valid                    
-                    
-
-                    /*
-                        again, in currnet version of RMc7, it is not getting checked if the combined token is a obj-macro or not, will be added in the future versions
-                    */
-
-                    newTok = tokens[evaluated];
-                    newTok.type = merTokType;
-                    newTok.data = strMerge;
-                    newTok.hasLeadingSpace = pasteLeadingSpace;
-
-                    // add to processed tokens
-                    // processedTokens.push_back(newTok);
-                    retVector.push_back(newTok);
-                    // tokenCount++;
-
-                    while(!pushLater.empty()){
-                        // processedTokens.push_back(pushLater.back());
-                        retVector.push_back(pushLater.back());
-                        pushLater.pop_back();
-                        // tokenCount++;                        
-                    }
-
-                    skipTokenAddition:
-
-                    i += 3; // skip 2 tokens to compensate (+1 will be alr done as part of for loop)
-
-                    // checking for chained ## case
-                    if(i+2 < configHelper.tokList.size() && configHelper.tokList[i+1].type == OP_HASH && configHelper.tokList[i+2].type == OP_HASH){
-                        // this is chain ## case
-
-                        // if merged token was empty, str1 needs to be empty before evaluating chained ## 
-                        if(strMergerEmpty) str1 = "";
+                        // check for empty str1
+                        if (replacement[leftIdx].empty()) str1 = "";
                         else{
-                            // if not empty, then set the last token to be str1 and pop to avoid double tokens
-                            str1 = retVector.back().data;
-                            retVector.pop_back();
-                        }
-                        
-                        // mark chained double hash as true
-                        chainedDoubleHash = true;
-                        
-                        goto workForChainedAgain;
+                            for(size_t j=0 ; j<replacement[leftIdx].size() ; j++){
 
-                    } else{
-                        chainedDoubleHash = false;
+                                // this is the last token in the replacement list, this will be attached 
+                                if(j == replacement[leftIdx].size()-1){                                                                        
+                                    str1 = replacement[leftIdx][j].data;                                    
+                                    continue;
+                                }
+
+                                // push to retVector
+                                retVector.push_back(replacement[leftIdx][j]);                               
+                                continue;
+                            }
+                        }                                                
                     }
 
+                    // if right token is arg, expand
+                    if(rightIdx != -1){
+                        // replace i+3(rd) index token with the tokens of replacement at that index and treat the first index as the one that will be attached
 
-                    continue;
-                    
-                    
-                } else{
-                    // normal token case, now evaluate if it is arg or not
+                        // check for empty str2
+                        if(replacement[rightIdx].empty()) str2 = "";
+                        else{
 
-                    int index = indexOfStringIfExist(configHelper.args , configHelper.tokList[i].data);
-
-                    if(index == -1){ // this is not a argument
-                        // processedTokens.push_back(configHelper.tokList[i]);
-                        Token bodyTok = configHelper.tokList[i];
-                        bodyTok.line = callSiteTok.line;
-                        bodyTok.fileName = callSiteTok.fileName;
-                        bodyTok.filePath = callSiteTok.filePath;
-                        retVector.push_back(bodyTok);
-                        // tokenCount++;
-                    } else{
-                        // it is argument, replace the tokens now
-
-                        // go through all tokens of corresponding pre-expanded argument
-                        for(size_t j=0 ; j<expandedReplacement[index].size() ; j++){
-                            // processedTokens.push_back(expandedReplacement[index][j]);
-                            Token argTok = expandedReplacement[index][j];
-                            if(j == 0) argTok.hasLeadingSpace = configHelper.tokList[i].hasLeadingSpace;
-                            retVector.push_back(argTok);
-                            // tokenCount++;
-                        }
+                            // insert tokens to be pushed later after attaching both tokens
+                            for(size_t j=replacement[rightIdx].size()-1 ; j>0 ; j--){                                          
+                                pushLater.push_back(replacement[rightIdx][j]);
+                                continue;
+                            }
+                            
+                            // this is the first token in replacemnent list, this will be attached
+                            str2 = replacement[rightIdx][0].data;
+                        }                        
                     }
-
-                    continue;
                 }
 
+                // used to skip expansion of tokens if not arg
+                notAnArg:
                 
+                // store the data of token before ##
+                string strMerge = str1;
+                
+                // add the data of token after ##
+                strMerge += str2;
+
+                /*
+                    now, we need to validate this new strMerge to check if it is allowed string or not and what type is it and allocate it accordingly
+                */
+
+                // to store tokenType of merged token
+                TokenType merTokType;
+
+                // to store the new token
+                Token newTok;
+
+                // booleon to check if merged string is empty or not
+                bool strMergerEmpty = strMerge.empty();
+                
+                // when combinaiton of ## is empty, skip the token
+                if(strMergerEmpty){ 
+                    goto skipTokenAddition; 
+                }
+                
+                // if string is NOT empty, validate it
+                merTokType = isCombinedStringValid(strMerge);
+
+                // if string is invalid, print error
+                if(merTokType == ERROR){
+                    cout << "String combined wiht ## is NOT valid\n";
+                    exit(1);
+                }                 
+                
+                // update details of the new token
+                newTok = tokens[evaluated];
+                newTok.type = merTokType;
+                newTok.data = strMerge;
+                newTok.hasLeadingSpace = pasteLeadingSpace;
+
+                // push to retVector
+                retVector.push_back(newTok);
+                
+                // if tokens are there in pushLater vector, add them now
+                while(!pushLater.empty()){                    
+                    retVector.push_back(pushLater.back());
+                    pushLater.pop_back();                  
+                }
+
+                // goto helper for empty merged token
+                skipTokenAddition:
+
+
+                i += 3; // skip 2 tokens to compensate (+1 will be alr done as part of for loop)
+                
+                // checking for chained ## case
+                if(i+2 < configHelper.tokList.size() && configHelper.tokList[i+1].type == OP_HASH && configHelper.tokList[i+2].type == OP_HASH){                    
+                    
+                    // if merged token was empty, str1 needs to be empty before evaluating chained ## 
+                    if(strMergerEmpty) str1 = "";
+                    
+                    // if not empty, then set the last token to be str1 and pop to avoid double tokens
+                    else{                        
+                        str1 = retVector.back().data;
+                        retVector.pop_back();
+                    }
+                    
+                    // mark chained double hash booleon as true
+                    chainedDoubleHash = true;
+                    
+                    // evaluate again for chained hash case
+                    goto workForChainedAgain;
+                } else{
+                    // set chained booleon as false
+                    chainedDoubleHash = false;
+                }
+                continue;                    
+                    
+            } 
+            
+            // normal token case, now evaluate if it is arg or not
+            else{
+                
+                // get the index for validation
+                int index = indexOfStringIfExist(configHelper.args , configHelper.tokList[i].data);
+
+                // this is not a argument
+                if(index == -1){ 
+                    
+                    // generate token and add to retVector
+                    Token bodyTok = configHelper.tokList[i];
+                    bodyTok.line = callSiteTok.line;
+                    bodyTok.fileName = callSiteTok.fileName;
+                    bodyTok.filePath = callSiteTok.filePath;
+                    retVector.push_back(bodyTok);                    
+                } 
+                
+                // it is argument, replace the tokens now
+                else{                    
+                    // go through all tokens of corresponding pre-expanded argument
+                    for(size_t j=0 ; j<expandedReplacement[index].size() ; j++){                                                
+                        Token argTok = expandedReplacement[index][j];
+                        if(j == 0) argTok.hasLeadingSpace = configHelper.tokList[i].hasLeadingSpace;
+                        retVector.push_back(argTok);                        
+                    }
+                }
+                continue;                
+                                
             }
 
             
         }
 
+        // update the index
         evaluated += idx;
 
         // Rescan the assembled body to expand any nested macro calls (while currToken blocks recursion)
         retVector = startPreprocessing(retVector);
+        
+        // helper to deal with leading space
         if(!retVector.empty()) retVector[0].hasLeadingSpace = currToken.hasLeadingSpace;
 
+        // remove from nested set
         nested_set.erase(currToken.data);
-
-        // push to token array for now
-        // processedTokens.push_back(currToken);
-        // tokenCount++;
-        // if(nested_set.size() == 1) evaluated++;
         
+        // return retVector
         return retVector;
 
-    } else{
-        // it is just a simple token, ignore it and add to processed token , thats it
-        // push to token array for now
-        // processedTokens.push_back(currToken);
+    } 
+    
+    // it is just a simple token
+    else{
+        
+        // push to retVector
         retVector.push_back(currToken);
-        // tokenCount++;
+
+        // advance the index
         evaluated++;
 
+        // return retVector
         return retVector;
     }
 
+    // remove from nested set
     nested_set.erase(currToken.data);
+
+    // return retVector
     return retVector;
 }
 
