@@ -13,37 +13,15 @@
 using namespace std;
 
 // hashmap to store values for the #define
-unordered_map<string,vector<Token>> defMap;
-unordered_map<string, FuncMacroConfig> funcDefMap;
-unordered_set<string> pragmaOnceFiles;
+unordered_map<string,vector<Token>> defMap; // used to store the obj macro
+unordered_map<string, FuncMacroConfig> funcDefMap; // used to store the func macro 
 
-// vector<string> includeSearchPaths = {
-//     "/usr/include",
-//     "/usr/local/include",
-//     "/opt/include",
-//     "/opt/local/include",
+unordered_set<string> pragmaOnceFiles; // helper for handling pragma 
 
-//     "/usr/include/x86_64-linux-gnu",
-//     "/usr/include/aarch64-linux-gnu",
-//     "/usr/include/arm-linux-gnueabihf",
-//     "/usr/include/i386-linux-gnu",
-
-//     "/opt/homebrew/include",
-
-//     "/Library/Developer/CommandLineTools/usr/include",
-//     "/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk/usr/include",
-
-//     "C:/msys64/mingw64/include",
-//     "C:/msys64/mingw32/include",
-//     "C:/msys64/usr/include",
-//     "C:/mingw64/include",
-//     "C:/mingw/include"
-// };
-
+// possible search paths for the #include cases
 vector<string> includeSearchPaths = {
-    // ==========================================
-    // 1. Linux Standard System Include Paths
-    // ==========================================
+
+    // Linux Standard System Include Paths
     "/usr/include",
     "/usr/local/include",
     "/opt/include",
@@ -54,10 +32,8 @@ vector<string> includeSearchPaths = {
     "/usr/include/aarch64-linux-gnu",
     "/usr/include/arm-linux-gnueabihf",
     "/usr/include/i386-linux-gnu",
-
-    // ==========================================
-    // 2. Linux GCC Internal Headers (stddef.h, stdarg.h, stdbool.h, limits.h)
-    // ==========================================
+    
+    // Linux GCC Internal Headers (stddef.h, stdarg.h, stdbool.h, limits.h)    
     "/usr/lib/gcc/x86_64-linux-gnu/14/include",
     "/usr/lib/gcc/x86_64-linux-gnu/13/include",
     "/usr/lib/gcc/x86_64-linux-gnu/12/include",
@@ -78,19 +54,15 @@ vector<string> includeSearchPaths = {
     "/usr/lib/clang/17/include",
     "/usr/lib/clang/16/include",
     "/usr/lib/clang/15/include",
-
-    // ==========================================
-    // 3. macOS Include Paths
-    // ==========================================
+    
+    // macOS Include Paths    
     "/opt/homebrew/include", // Apple Silicon Homebrew
     "/Library/Developer/CommandLineTools/usr/include",
     "/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk/usr/include",
     "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include", // Full Xcode
-
-    // ==========================================
-    // 4. Windows (MSYS2 & MinGW) Include Paths
-    // ==========================================
-    "C:/msys64/ucrt64/include",  // Modern MSYS2 UCRT64 (Recommended default)
+    
+    // Windows (MSYS2 & MinGW) Include Paths    
+    "C:/msys64/ucrt64/include",  // Modern MSYS2 UCRT64 
     "C:/msys64/mingw64/include", // MSYS2 MinGW64
     "C:/msys64/clang64/include", // MSYS2 Clang64
     "C:/msys64/mingw32/include", // MSYS2 MinGW32
@@ -99,69 +71,73 @@ vector<string> includeSearchPaths = {
     "C:/mingw/include"           // Standalone MinGW32
 };
 
-vector<Token> Lexer::startPreprocessing(vector<Token>& tokens){
-    // this func is called when # is encountered in a file, it is a preprocessor 
+// taking list of tokens as input and producing the final list of tokens after preprocessing
+vector<Token> Lexer::startPreprocessing(vector<Token>& tokens){    
 
-    
-
-    
     // this vector will contain the final tokens after preprocessing
     vector<Token> processedTokens;
     
-    size_t tokenCount = 0;
+    // this is the index iterator of the vector of tokens
     size_t evaluated = 0;
-
     
+    // used for goto 
     canContinueAgain:
 
-    // copy the tokens blindly untill # or ID is found (# for obv preprocessors, and ID for pre-defined macros, they are currently stored as ID in rawTokenStream)
+    // copy the tokens blindly untill # or ID is found or any built-in macro(# for obv preprocessors, and ID for pre-defined macros, they are currently stored as ID in rawTokenStream, built-in for compiler-provided macros)
+    
     /*
         addition: since the name of the #define can be anything, including some reserved keywords also, so we need to check if the token can be a valid #define name or not
         isTokenValidDefineName(tokens[evaluated]) == "" means the token can NOT be a #define name
     */
     while(evaluated < tokens.size() && tokens[evaluated].type != OP_HASH && tokens[evaluated].type != ID && isTokenValidDefineName(tokens[evaluated]) == ""){
+        
+        // add the token to the final tokenList
         processedTokens.push_back(tokens[evaluated]);
-        lineNumberNameHelper(lineNumberOffset , fileNameHelper , processedTokens.back());
-        tokenCount++;
+
+        // update the line number and file name
+        lineNumberNameHelper(lineNumberOffset , fileNameHelper , processedTokens.back());        
+
+        // iterate the index 
         evaluated++;
     }
-
-    // now we found # or ID
     
+    // bound checking    
     if(evaluated >= tokens.size()) return processedTokens;
     
-    if(tokens[evaluated].type == OP_HASH && tokens[evaluated].column == 1){
+    if(tokens[evaluated].type == OP_HASH && tokens[evaluated].column == 1){ // first token of the line is #
 
+        // checking if # is the last token of the array and skiping it if it is
         if(evaluated+1 == tokens.size() || tokens[evaluated+1].line != tokens[evaluated].line){
             // # is last token in line (null directive), skip it
+            
+            // iterate the index
             evaluated++;
+
+            // check tokens again
             goto canContinueAgain;
-        }
+        }        
 
         // #include case
         else if(evaluated+1 < tokens.size() && tokens[evaluated+1].type == PREP_INCLUDE){ 
 
-            // #include <
+            // #include < case
             if(evaluated+2 < tokens.size() && tokens[evaluated+2].type == OP_LESS){
                 // #include <fileName.h>                
 
-                // check if alr included, skip if yes
-                /*
-                    currnetly it is bugged since it is hard-coded to skip 5 tokens, which can be wrong in some(many) cases
-                */
-                // for(size_t i=0 ; i<=this->lastAddedInLexerStackIndex ; i++){
-                //     if(this->lexerStack[i].currentFile == tokens[evaluated+2].data){
-                //         evaluated += 5;
-                //         goto canContinueAgain;
-                //     }
-                // }
+                // check if thsi file is alr included, skip if yes                
 
                 {
                     // extract the full filename between < and >
                     string filename = "";
                     size_t tempIdx = evaluated + 3;
-                    while (tempIdx < tokens.size() && tokens[tempIdx].type != OP_GREATER) {
+                    while (tempIdx < tokens.size() && tokens[tempIdx].type != OP_GREATER && tokens[tempIdx].line == tokens[evaluated].line) {
                         filename += tokens[tempIdx++].data;
+                    }
+
+                    // token after it must be >
+                    if(tokens[tempIdx].type != OP_GREATER){
+                        cout << "Expected > here\n";
+                        exit(1);
                     }
 
                     // look for the file from the hardcoded possible locations, and update found boolean
@@ -190,8 +166,7 @@ vector<Token> Lexer::startPreprocessing(vector<Token>& tokens){
                         exit(1);
                     }
 
-                    // skip if already marked with #pragma once
-                    // if (!found || pragmaOnceFiles.count(resolvedPath) > 0) {
+                    // skip if already marked with #pragma once                    
                     if (pragmaOnceFiles.count(resolvedPath) > 0) {
                         evaluated = tempIdx + 1; // skip past the closing '>'
                         goto canContinueAgain;
@@ -213,13 +188,18 @@ vector<Token> Lexer::startPreprocessing(vector<Token>& tokens){
                     // run the tokenization and preprocessing of the filename that was in #include
                     vector<Token> newTokenList = this->startTokenization();
 
+                    // store offset values
                     int savedLineOffset = lineNumberOffset;
                     string savedFileName = fileNameHelper;
+
+                    // nullify before starting nested preprocessing
                     lineNumberOffset = 0;
                     fileNameHelper = "";
 
+                    // start preprocessing on the new file
                     newTokenList = this->startPreprocessing(newTokenList);
 
+                    // get the offset values back
                     lineNumberOffset = savedLineOffset;
                     fileNameHelper = savedFileName;
 
@@ -230,16 +210,19 @@ vector<Token> Lexer::startPreprocessing(vector<Token>& tokens){
                     // copy the tokens in the final tokenList
                     for(size_t i=0 ; i<newTokenList.size() ; i++){
                         processedTokens.push_back(newTokenList[i]);
-                        tokenCount++;
                     }
 
                     // update evaluated for the current token list
                     evaluated = tempIdx+1;
 
+                    // check tokens again
                     goto canContinueAgain;
                 }
                 
-            } else if(evaluated+2 < tokens.size() && tokens[evaluated+2].type == STRING_LITERAL){
+            } 
+            
+            // #include "
+            else if(evaluated+2 < tokens.size() && tokens[evaluated+2].type == STRING_LITERAL){
                 // #include "fileName.h"                
 
                 // var potentially to hold the new source file raw (if found)
@@ -253,10 +236,13 @@ vector<Token> Lexer::startPreprocessing(vector<Token>& tokens){
                     filename = filename.substr(1, filename.length() - 2);
                 }
                 
+                // booleon helper
                 bool found = false;
+
+                // file path helper
                 string resolvedPath = "";
 
-                // 1. try to open relative to the currently active file's directory first
+                // try to open relative to the currently active file's directory first
                 if (this->lastAddedInLexerStackIndex < this->lexerStack.size()) {
                     const LexerConfig& currCfg = this->lexerStack[this->lastAddedInLexerStackIndex];
                     string activePath = currCfg.currentFilePath.empty() ? currCfg.currentFile : currCfg.currentFilePath;
@@ -277,7 +263,7 @@ vector<Token> Lexer::startPreprocessing(vector<Token>& tokens){
                     }
                 }
 
-                // 2. try to open the file directly from working directory
+                // try to open the file directly from working directory
                 if (!found) {
                     ifstream inFile(filename);
                     if (inFile.is_open()) {
@@ -292,7 +278,7 @@ vector<Token> Lexer::startPreprocessing(vector<Token>& tokens){
                     }
                 }
 
-                // 3. try to find the file from includeSearchPaths
+                // try to find the file from includeSearchPaths
                 if (!found) {
                     for (const string& path : includeSearchPaths) {
                         string fullPath = path + "/" + filename;
@@ -318,7 +304,6 @@ vector<Token> Lexer::startPreprocessing(vector<Token>& tokens){
                 }
 
                 // skip if already marked with #pragma once
-                // if (!found || pragmaOnceFiles.count(resolvedPath) > 0) {
                 if (pragmaOnceFiles.count(resolvedPath) > 0) {
                     evaluated += 3;
                     goto canContinueAgain;
@@ -340,13 +325,18 @@ vector<Token> Lexer::startPreprocessing(vector<Token>& tokens){
                 // perform tokenization and preprocessing on the new source
                 vector<Token> newTokenList = this->startTokenization();
                 
+                // store offset values
                 int savedLineOffset = lineNumberOffset;
                 string savedFileName = fileNameHelper;
+
+                // nullify before starting nested preprocessing
                 lineNumberOffset = 0;
                 fileNameHelper = "";
 
+                // start preprocessing on the new file
                 newTokenList = this->startPreprocessing(newTokenList);
 
+                // get the offset values back
                 lineNumberOffset = savedLineOffset;
                 fileNameHelper = savedFileName;
 
@@ -357,76 +347,94 @@ vector<Token> Lexer::startPreprocessing(vector<Token>& tokens){
                 // copy the tokens in the final tokenList
                 for(size_t i=0 ; i<newTokenList.size() ; i++){                                        
                     processedTokens.push_back(newTokenList[i]);
-                    tokenCount++;
                 }
 
                 // update evaluated for the current token list
-                evaluated += 3;
+                evaluated += 3; // skipping " , STRING_LITERAL , "
 
+                // check tokens again
                 goto canContinueAgain;
 
                 
-            } else{
+            } else{ // unexpected token after #include
                 cout << "Invalid token in preprocessing\n";
                 exit(1);
             }
         }
-        else if(evaluated+1 < tokens.size() && tokens[evaluated+1].type == PREP_DEFINE){ // #define case
 
-            // cout << "Reached here atleast " << tokens[evaluated+2].data << endl;
+        // #define case
+        else if(evaluated+1 < tokens.size() && tokens[evaluated+1].type == PREP_DEFINE){             
+
+            // bound checking and same line check
+            if(evaluated+2 >= tokens.size() || tokens[evaluated+2].line != tokens[evaluated].line){
+                cout << "Expected name after #define\n";
+                exit(1);
+            }
 
             // used to check the func define name validity 
-            string fileKey = tokens[evaluated+2].filePath.empty() ? tokens[evaluated+2].fileName : tokens[evaluated+2].filePath;
-            string macroKey = fileKey + ":" + to_string(tokens[evaluated+2].line);
+            string fileKey = tokens[evaluated+2].filePath.empty() ? tokens[evaluated+2].fileName : tokens[evaluated+2].filePath; // get the unique file key
+            string macroKey = fileKey + ":" + to_string(tokens[evaluated+2].line); // get the file macro key
 
+            /*
+                now, we have the fileKey and macroKey, so now we need to check if this func define or obj-define
+                checked by using funcLikeMacroSet, which contains the macro names possible for funcMacro
+            */
+            
+            // ID is in the funcLikeMacroSet, hence it is funcMacro
+            if(funcLikeMacroSet.count(macroKey) > 0){ 
+                // #define func(args) value
 
-            // #define func(args) value
-            if(evaluated+2 < tokens.size() && funcLikeMacroSet.count(macroKey) > 0){
-                // cout << "Reached inside also\n";
-
-                // it is a func like macro, deal it accordingly
-
-                // hold the funcName
+                // get the funcName (ID value)
                 string funcNameValue = isTokenValidDefineName(tokens[evaluated+2]);
 
-                // name is invalid
+                // funcName is invalid
                 if(funcNameValue == ""){
                     cout << "Preprocessing #define funcName error\n";
                     cout << "Preprocessing funcName is invalid\n";
                     exit(1);
                 } 
 
+                // func config to store properties of the funcDef
                 FuncMacroConfig config;                
                 
+                // helper idx for lookup
                 int idx = 1;
 
-                // check for empty parameters
-                if(evaluated+3+idx < tokens.size() && tokens[evaluated+4].type == RPAREN){
+                // check if there are 0 parameters
+                if(evaluated+4 < tokens.size() && tokens[evaluated+4].type == RPAREN){ // must be #define funcName()
                     idx++;
-                    goto skip_args;
-                } else if(evaluated+3+idx < tokens.size() && tokens[evaluated+3+idx].type == OP_DOT){ // checking for variadic func as first param
-                    // check for 3 conseqetive dots, if not, print error
 
-                    // next tokens after first . strictly MUST be ..)
+                    // dont count argument, skip them
+                    goto skip_args;
+                } 
+                
+                // check for variadic func 
+                else if(evaluated+3+idx < tokens.size() && tokens[evaluated+3+idx].type == OP_DOT){ // . found                    
+
+                    // check next tokens for variadic cond, if fail, error 
+                    // must be ..)
                     if(evaluated+3+idx+3 >= tokens.size() || tokens[evaluated+3+idx+1].type != OP_DOT || tokens[evaluated+3+idx+2].type != OP_DOT || tokens[evaluated+3+idx+3].type != RPAREN){
                         cout << "Variadic macro func error\n";
                         exit(1);
                     }
 
+                    // set func to be variadic in config
                     config.isVariadic = true;
+
+                    // skip ...)
                     idx += 4;
+
+                    // args completed, skip to next part
                     goto skip_args;
                 }
 
+                // keep evaluating tokens in the same line
                 while(evaluated+3+idx < tokens.size() && tokens[evaluated+3+idx].line == tokens[evaluated+2].line){
 
+                    // get and validate the argument name (ID value) 
                     string helperStr = isTokenValidDefineName(tokens[evaluated+3+idx]);
 
-                    // if (config.args.count(helperStr) > 0) {
-                    //     cout << "Duplicate macro parameter: " << helperStr << "\n";
-                    //     exit(1);
-                    // }
-
+                    // go through all arguments counted alr and if helperStr alr exists, its dublicate error
                     for (const string& existingArg : config.args) {
                         if (existingArg == helperStr) {
                             cout << "Duplicate macro parameter: " << helperStr << "\n";
@@ -434,18 +442,22 @@ vector<Token> Lexer::startPreprocessing(vector<Token>& tokens){
                         }
                     }
 
+                    // helperStr validation failed
                     if(helperStr == ""){
                         cout << "Func Arg Error in macro\n";
                         exit(1);
                     }
 
+                    // argument name is validate, add to argument list inside the config struct
                     config.args.push_back(helperStr);
 
-                    if(evaluated+3+idx+1 < tokens.size() && tokens[evaluated+3+idx+1].type == COMMA) {
+                    // check if it has more arguments
+                    if(evaluated+idx+4 < tokens.size() && tokens[evaluated+idx+4].type == COMMA) {
 
                         // Check if the token right after comma is '.'
-                        if (evaluated+3+idx+2 < tokens.size() && tokens[evaluated+3+idx+2].type == OP_DOT) {
-                            // Must be followed by ..)
+                        if (evaluated+idx+5 < tokens.size() && tokens[evaluated+idx+5].type == OP_DOT) {
+                            
+                            // it is variadic func, next tokens must be ..)
                             if (evaluated+3+idx+5 >= tokens.size() || 
                                 tokens[evaluated+3+idx+3].type != OP_DOT || 
                                 tokens[evaluated+3+idx+4].type != OP_DOT || 
@@ -453,54 +465,61 @@ vector<Token> Lexer::startPreprocessing(vector<Token>& tokens){
                                 cout << "Variadic macro func error\n";
                                 exit(1);
                             }
+
+                            // set variadic as true
                             config.isVariadic = true;
+
                             idx += 6; // skips arg, comma, . . . and )
+
+                            // arguments completed, break the while loop
                             break;
                         }
 
-
                         // skip current token and ,
                         idx += 2;
+
+                        // evaluate further tokens
                         continue;
-                    } else if(evaluated+3+idx+1 < tokens.size() && tokens[evaluated+3+idx+1].type == RPAREN){
+                    }                     
+
+                    // it was the last argument
+                    else if(evaluated+idx+4 < tokens.size() && tokens[evaluated+idx+4].type == RPAREN){
                         // skip current token and )
                         idx += 2;
                         break;
-                    } 
-                    // else if(evaluated+3+idx+1 < tokens.size() && tokens[evaluated+3+idx+1].type == OP_DOT){
-                    //     //
+                    }                     
 
-                    //     // next tokens after first . strictly MUST be ..)
-                    //     if(evaluated+3+idx+3+1 >= tokens.size() || tokens[evaluated+3+idx+1+1].type != OP_DOT || tokens[evaluated+3+idx+2+1].type != OP_DOT || tokens[evaluated+3+idx+3+1].type != RPAREN){
-                    //         cout << "Variadic macro func error\n";
-                    //         exit(1);
-                    //     }
-
-                    //     config.isVariadic = true;
-
-                    //     idx += 4;
-                    //     break;
-                    // } 
-                    else{
-                        // syntax error, neither , nor )
+                    // syntax error, neither , nor )
+                    else{                        
                         cout << "Func define parameter error\n";
                         exit(1);
                     }
                 }
 
+                // used for goto to skip further argument evaluation
                 skip_args:
 
-                // insert tokens 
-                while(evaluated+3+idx < tokens.size() && tokens[evaluated+3+idx].line == tokens[evaluated+2].line){
+                /*
+                    here, all the arguments have been evaluated and added to config.args
+                */
+
+                // add tokens in the value part if they are in the same line
+                while(evaluated+idx+3 < tokens.size() && tokens[evaluated+idx+3].line == tokens[evaluated+2].line){
+                    
+                    // if __VA_ARGS__ is present and it is not variadic func, its syntax error
                     if(!config.isVariadic && tokens[evaluated+3+idx].data == "__VA_ARGS__"){
                         cout << "__VA_ARGS__ not allowed for non-variadic macro func decl\n";
                         exit(1);
                     }
+
+                    // insert to value part of the config
                     config.tokList.push_back(tokens[evaluated+3+idx++]);
                 }
 
                 // check for dublicates now
                 if(funcDefMap.count(funcNameValue) > 0){
+
+                    // for dublicate, it must be exact same , if name is same but config is NOT same, its syntax error
                     if(config != funcDefMap[funcNameValue]){
                         cout << "Redefinition of fnc macro\n";
                         exit(1);
@@ -509,38 +528,40 @@ vector<Token> Lexer::startPreprocessing(vector<Token>& tokens){
                         // it alr exists, just skip it
                         evaluated += 3 + idx;
                     }
-                } else{
+                } 
+                
+                // func macro doesnt exist yet, add it
+                else{
                     funcDefMap[funcNameValue] = config;
-                    evaluated += 3 + idx;
+                    evaluated += 3 + idx; // skip tokens
                 }
 
+                // check tokens again
                 goto canContinueAgain;
                 
             }
 
-            // here, it is obj-like macor, deal it accordingly
+            /*
+                now, it is obj-macro
+                // #define name value
+            */                                    
 
-            // #define name value
-
-            // this string will contain define value
-            string defValue = "";
-
-            // check if the name is valid to be used a define
-            // if yes, this func will return the name as string
-            // if no, this func will return ""
+            /*
+                check if the name is valid to be used a define
+                    if yes, this func will return the name as string
+                    if no, this func will return ""
+            */
             string nameValue = isTokenValidDefineName(tokens[evaluated+2]);
 
-            // name is invalid
+            // macro name is invalid
             if(nameValue == ""){
                 cout << "Preprocessing #define name error\n";
                 cout << "Preprocessing name is invalid\n";
                 exit(1);
-            } 
-
-            // name is valid now, proceed
+            }             
             
-            // check for empty value
-            if(evaluated+3 < tokens.size() && tokens[evaluated+3].line != tokens[evaluated+2].line){
+            // check if this is empty define
+            if(evaluated+3 < tokens.size() && tokens[evaluated+3].line != tokens[evaluated+2].line){ // next token is in next line, means it is empty #define name
                 // it is #define without value
                 // #define name
 
@@ -557,20 +578,21 @@ vector<Token> Lexer::startPreprocessing(vector<Token>& tokens){
                 
                 // skip # and define and name
                 evaluated += 3;
+
+                // check tokens again
                 goto canContinueAgain;
             }
 
             // now it is #define name value
 
+            // used as helper for lookup
             int nxtIdx = 1;
+
+            // helper vector to store the value part of teh macro 
             vector<Token> helperVector;
-            while(evaluated+2+nxtIdx < tokens.size() && tokens[evaluated+2+nxtIdx].line == tokens[evaluated+2].line){
 
-                /*
-                    here, need to check if the token that we r adding to the value part is valid or not, we can do it either for each token as we add it or we can do it direclty by calling a checker func after all the tokens are added, 
-                    checking after adding all will be btr since it will save the func-call stack calls as func will be called only once
-                */
-
+            // keep inserting tokens of that line
+            while(evaluated+2+nxtIdx < tokens.size() && tokens[evaluated+2+nxtIdx].line == tokens[evaluated+2].line){                
                 // push token to the vector
                 helperVector.push_back(tokens[evaluated+2+nxtIdx++]);
             }
@@ -584,61 +606,97 @@ vector<Token> Lexer::startPreprocessing(vector<Token>& tokens){
             // check if the defName alr exists or not
             // if exists, it must have same value, if not, show the error
             if(defMap.count(nameValue) > 0){
-                if(defMap[nameValue] != helperVector) {
-                // if(1) {
+
+                // this macro name alr exists and it is different re-definition , syntax error
+                if(defMap[nameValue] != helperVector) {                
                     cout << "Redefinition (different) of " << nameValue << endl;
                     exit(1);
-                } else{
+                } 
+                
+                // this macro name alr exists but it is same definition, just skip the tokens
+                else{
                     evaluated += 2 + nxtIdx;
+
+                    // check tokens again
                     goto canContinueAgain;
                 }
             } 
 
             // now, nameValue doesnt alr exists in defMap, add it
             defMap[nameValue] = helperVector;
-            evaluated += 2 + nxtIdx;
-            goto canContinueAgain;
 
-            // push to token array for now
-            // processedTokens.push_back(tokens[evaluated]);
-            // tokenCount++;
-            // evaluated++;
-            // goto canContinueAgain;
+            // skip tokens accroidngly
+            evaluated += 2 + nxtIdx;
+
+            // check tokens again
+            goto canContinueAgain;            
         }
-        else if(evaluated+1 < tokens.size() && tokens[evaluated+1].type == PREP_UNDEF){ // #undef case
+
+        // #undef case
+        else if(evaluated+1 < tokens.size() && tokens[evaluated+1].type == PREP_UNDEF){ 
+            // remove the funcMacroName if it exists, if not, ignore and skip tokens
+
+            // out of bounds error and same line check
+            if(evaluated+2 >= tokens.size() || tokens[evaluated+2].line != tokens[evaluated].line){
+                cout << "Expected macro name after #undef\n";
+                exit(1);
+            }
+
+            // get name
             string removeName = tokens[evaluated+2].data;
+
+            // remove name
             defMap.erase(removeName);
+
+            // remove name
             funcDefMap.erase(removeName);
+
+            // skip tokens
             evaluated += 3;
+
+            // check tokens again
             goto canContinueAgain;
         }
+
+        // #if / #ifdef / #ifndef case
         else if((evaluated+1 < tokens.size() && tokens[evaluated+1].type == PREP_IFDEF) ||
                 (evaluated+1 < tokens.size() && tokens[evaluated+1].type == PREP_IF) ||
-                (evaluated+1 < tokens.size() && tokens[evaluated+1].type == PREP_IFNDEF) ) { // #if / #ifdef / #ifndef case 
-            // 
+                (evaluated+1 < tokens.size() && tokens[evaluated+1].type == PREP_IFNDEF) ) {  
+            
 
+            // called helper func to handle this
             vector<Token> mySecondArray = handleMacroIf(tokens , evaluated , evaluated+2);
             
-            addSecondAfterFirstVector(processedTokens,mySecondArray);
-            tokenCount += mySecondArray.size();
+            // add second vector (just returned) to the first vector
+            addSecondAfterFirstVector(processedTokens,mySecondArray);            
 
+            // check tokens again
             goto canContinueAgain;
 
         }
-        else if(evaluated+1 < tokens.size() && tokens[evaluated+1].type == PREP_PRAGMA) { // #pragma case
+
+        // #pragma case
+        else if(evaluated+1 < tokens.size() && tokens[evaluated+1].type == PREP_PRAGMA) { 
+
+            // evaluate #pragma once
             if(evaluated+2 < tokens.size() && tokens[evaluated+2].line == tokens[evaluated].line &&
                tokens[evaluated+2].type == ID && tokens[evaluated+2].data == "once"){
                 string fileKey = tokens[evaluated].filePath.empty() ? tokens[evaluated].fileName : tokens[evaluated].filePath;
                 pragmaOnceFiles.insert(fileKey);
             }
 
+            // ignore all other #pragma
             int pragmaLine = tokens[evaluated].line;
             while(evaluated < tokens.size() && tokens[evaluated].line == pragmaLine){
                 evaluated++;
             }
+
+            // check tokens again
             goto canContinueAgain;
         }
-        else if(evaluated+1 < tokens.size() && tokens[evaluated+1].type == ID && tokens[evaluated+1].data == "error" && tokens[evaluated+1].line == tokens[evaluated].line){ // #error            
+
+        // #error case
+        else if(evaluated+1 < tokens.size() && tokens[evaluated+1].type == ID && tokens[evaluated+1].data == "error" && tokens[evaluated+1].line == tokens[evaluated].line){         
             // print error message and exit
             evaluated += 2;
             cout << "#error : ";
@@ -648,17 +706,31 @@ vector<Token> Lexer::startPreprocessing(vector<Token>& tokens){
             cout << endl;
             exit(1);
         }
-        else if(evaluated+1 < tokens.size() && tokens[evaluated+1].type == ID && tokens[evaluated+1].data == "line"){ // #line directive
+
+        // #line directive case
+        else if(evaluated+1 < tokens.size() && tokens[evaluated+1].type == ID && tokens[evaluated+1].data == "line"){ 
+
+            // helper vector
             vector<Token> nextTokens;
+
+            // helper idx store
             size_t helpIdx = evaluated+2;
+
+            // get tokens of the entire line
             while(helpIdx < tokens.size() && tokens[helpIdx].line == tokens[helpIdx-1].line){
                 nextTokens.push_back(tokens[helpIdx++]);
             }
+
+            // do preprocessing on them
             nextTokens = startPreprocessing(nextTokens);
+
+            // print if any syntax error
             if(nextTokens.empty() || nextTokens.size() > 2 || nextTokens[0].type != INT_LITERAL || (nextTokens.size() == 2 && nextTokens[1].type != STRING_LITERAL)){
                 cout << "#line error\n";
                 exit(1);
             }
+
+            // check for more syntax errors
 
             for(char ch : nextTokens[0].data){
                 if(!isdigit(static_cast<unsigned char>(ch))){ cout << "#line error\n"; exit(1); }
@@ -667,45 +739,65 @@ vector<Token> Lexer::startPreprocessing(vector<Token>& tokens){
             long long lineNum = stoll(nextTokens[0].data);
             if(lineNum < 1 || lineNum > 2147483647LL){ cout << "#line error\n"; exit(1); }
 
+            // update the offset
             lineNumberOffset = static_cast<int>(lineNum - 1) - tokens[evaluated].line;
             if(nextTokens.size() == 2 && nextTokens[1].type == STRING_LITERAL){
                 string fName = nextTokens[1].data;
                 if(fName.length() >= 2 && fName.front() == '"' && fName.back() == '"'){
                     fName = fName.substr(1, fName.length() - 2);
                 }
+
+                // update the fileName helper
                 fileNameHelper = fName;
             }
 
+            // update the index
             evaluated = helpIdx;
+
+            // check tokens again
             goto canContinueAgain;
 
-        }
+        } 
+
+        // unexpected token after # , it is syntax error
         else {
-            // push to token array for now
-            processedTokens.push_back(tokens[evaluated]);
-            lineNumberNameHelper(lineNumberOffset , fileNameHelper , processedTokens.back());
-            tokenCount++;
-            evaluated++;
-            goto canContinueAgain;
+            cout << "Unexpected token after #\n";
+            exit(1);
         }
-    } else if(tokens[evaluated].type == ID && isBuiltInMacro(tokens[evaluated].data)){
+    } 
+    
+    // built-in macro case
+    else if(tokens[evaluated].type == ID && isBuiltInMacro(tokens[evaluated].data)){
+
+        // expand it and push to processed token
         processedTokens.push_back(expandBuiltInMacro(tokens[evaluated], lineNumberOffset, fileNameHelper));
-        lineNumberNameHelper(lineNumberOffset , fileNameHelper , processedTokens.back());
-        tokenCount++;
+
+        // update the line and file offset
+        lineNumberNameHelper(lineNumberOffset , fileNameHelper , processedTokens.back()); 
+
+        // advance the index
         evaluated++;
+
+        // check tokens again
         goto canContinueAgain;
 
-    } else if(isTokenValidDefineName(tokens[evaluated]) != ""){
+    } 
+    
+    // obj/func macro expansion possible
+    else if(isTokenValidDefineName(tokens[evaluated]) != ""){
         /* 
             now it can be a #define name, so we need to check if it is or not, 
-            if it is not, add it to the processed tokens vector and move on
-            if it is , then expand it accoridngly
+                if it is not, add it to the processed tokens vector and move on
+                if it is , then expand it accoridngly
         */
 
+        // store the token 
         Token callSiteHelperToken = tokens[evaluated];
 
+        // called helper func to handle this
         vector<Token> mySecondArray = handleDefine(tokens, tokens[evaluated] , evaluated);
 
+        // update file and line offset for returned vector of tokens
         for(auto& each : mySecondArray){
             each.line = callSiteHelperToken.line;
             each.fileName = callSiteHelperToken.fileName;
@@ -713,22 +805,28 @@ vector<Token> Lexer::startPreprocessing(vector<Token>& tokens){
             lineNumberNameHelper(lineNumberOffset , fileNameHelper , each);
         }
 
+        // add second vector (just returned) to the first vector
         addSecondAfterFirstVector(processedTokens,mySecondArray);
-        tokenCount += mySecondArray.size();
         
+        // check tokens again
         goto canContinueAgain;
-
         
     }     
     else{        
-        // push to token array for now
+        // push this token to the processed tokens vector
         processedTokens.push_back(tokens[evaluated]);
+
+        // update the line number and file name using offset
         lineNumberNameHelper(lineNumberOffset , fileNameHelper , processedTokens.back());
-        tokenCount++;
+
+        // advance token
         evaluated++;
+
+        // continue evaluated tokens
         goto canContinueAgain;
     }
 
+    // return the final processed tokens array
     return processedTokens;
 }
 
