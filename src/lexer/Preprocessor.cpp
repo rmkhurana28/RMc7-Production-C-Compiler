@@ -8,6 +8,7 @@
 #include <ctime>
 #include <cstdlib>
 #include <climits>
+#include <cctype>
 
 using namespace std;
 
@@ -183,8 +184,15 @@ vector<Token> Lexer::startPreprocessing(vector<Token>& tokens){
                         }
                     }
 
-                    // skip if file not found or already marked with #pragma once
-                    if (!found || pragmaOnceFiles.count(resolvedPath) > 0) {
+                    // error and exit if file not found
+                    if (!found) {
+                        cout << "Include file not found: <" << filename << ">\n";
+                        exit(1);
+                    }
+
+                    // skip if already marked with #pragma once
+                    // if (!found || pragmaOnceFiles.count(resolvedPath) > 0) {
+                    if (pragmaOnceFiles.count(resolvedPath) > 0) {
                         evaluated = tempIdx + 1; // skip past the closing '>'
                         goto canContinueAgain;
                     }
@@ -303,8 +311,15 @@ vector<Token> Lexer::startPreprocessing(vector<Token>& tokens){
                     }
                 }
 
-                // skip if file not found or already marked with #pragma once
-                if (!found || pragmaOnceFiles.count(resolvedPath) > 0) {
+                // error and exit if file not found
+                if (!found) {
+                    cout << "Include file not found: \"" << filename << "\"\n";
+                    exit(1);
+                }
+
+                // skip if already marked with #pragma once
+                // if (!found || pragmaOnceFiles.count(resolvedPath) > 0) {
+                if (pragmaOnceFiles.count(resolvedPath) > 0) {
                     evaluated += 3;
                     goto canContinueAgain;
                 }
@@ -766,6 +781,7 @@ vector<Token> Lexer::handleDefine(vector<Token>& tokens , Token& currToken , siz
 
         // Rescan the object-macro expansion (while currToken remains in nested_set)
         retVector = startPreprocessing(retVector);
+        if(!retVector.empty()) retVector[0].hasLeadingSpace = currToken.hasLeadingSpace;
         
         
     } 
@@ -786,6 +802,7 @@ vector<Token> Lexer::handleDefine(vector<Token>& tokens , Token& currToken , siz
         int idx = 0;
 
         vector<vector<Token>> replacement;
+        vector<Token> argCommas;
 
         // parse arguments till closing ) when bracCount is also 0
         while(tokens[evaluated+idx].type != RPAREN || bracCount != 0){
@@ -803,6 +820,7 @@ vector<Token> Lexer::handleDefine(vector<Token>& tokens , Token& currToken , siz
             helperList.clear();
 
             if(tokens[evaluated+idx].type == COMMA) {
+                if(bracCount == 0) argCommas.push_back(tokens[evaluated+idx]);
                 idx++; // skip ,
 
                 if(tokens[evaluated+idx].type == RPAREN && bracCount == 0) replacement.push_back({}); // fix for the last arg being empty
@@ -836,9 +854,10 @@ vector<Token> Lexer::handleDefine(vector<Token>& tokens , Token& currToken , siz
 
             for(size_t k = namedCount; k < replacement.size(); k++){
                 if(k > namedCount){
-                    Token commaTok = tokens[evaluated];
+                    Token commaTok = (k - 1 < argCommas.size()) ? argCommas[k - 1] : tokens[evaluated];
                     commaTok.type = COMMA;
                     commaTok.data = ",";
+                    if(k - 1 >= argCommas.size()) commaTok.hasLeadingSpace = false;
                     vaTokens.push_back(commaTok);
                 }
 
@@ -888,6 +907,9 @@ vector<Token> Lexer::handleDefine(vector<Token>& tokens , Token& currToken , siz
 
                 // go through all corresponding index vector of tokens that needs to be replaced
                 for(size_t j=0 ; j<replacement[helperIdx].size() ; j++){
+                    if(j > 0 && replacement[helperIdx][j].hasLeadingSpace){
+                        myStr += " ";
+                    }
 
                     // if it is not string literal, copy it directly
                     if(replacement[helperIdx][j].type != STRING_LITERAL && replacement[helperIdx][j].type != CHAR_LITERAL){
@@ -910,11 +932,6 @@ vector<Token> Lexer::handleDefine(vector<Token>& tokens , Token& currToken , siz
                         // myStr += "\\"; // insert another \ to avoid syntax error
                         // myStr += "\""; // add closing " back to validate the string
                     }
-
-                    // fixing the missing " "(space) bw token data
-                    if(j != replacement[helperIdx].size()-1){
-                        myStr += " ";
-                    }
                 }
                 
                 myStr += "\"";
@@ -922,6 +939,7 @@ vector<Token> Lexer::handleDefine(vector<Token>& tokens , Token& currToken , siz
                 Token newTok = tokens[evaluated];
                 newTok.type = STRING_LITERAL;
                 newTok.data = myStr;
+                newTok.hasLeadingSpace = configHelper.tokList[i].hasLeadingSpace;
 
                 // processedTokens.push_back(newTok);
                 retVector.push_back(newTok);
@@ -943,6 +961,7 @@ vector<Token> Lexer::handleDefine(vector<Token>& tokens , Token& currToken , siz
                     // booleon to check if current evaluation is for chained hash or not
                     bool chainedDoubleHash = false;
 
+                    bool pasteLeadingSpace = configHelper.tokList[i].hasLeadingSpace;
                     string str1 = configHelper.tokList[i].data;
                     
                     workForChainedAgain:
@@ -1051,6 +1070,7 @@ vector<Token> Lexer::handleDefine(vector<Token>& tokens , Token& currToken , siz
                     newTok = tokens[evaluated];
                     newTok.type = merTokType;
                     newTok.data = strMerge;
+                    newTok.hasLeadingSpace = pasteLeadingSpace;
 
                     // add to processed tokens
                     // processedTokens.push_back(newTok);
@@ -1112,7 +1132,9 @@ vector<Token> Lexer::handleDefine(vector<Token>& tokens , Token& currToken , siz
                         // go through all tokens of corresponding pre-expanded argument
                         for(size_t j=0 ; j<expandedReplacement[index].size() ; j++){
                             // processedTokens.push_back(expandedReplacement[index][j]);
-                            retVector.push_back(expandedReplacement[index][j]);
+                            Token argTok = expandedReplacement[index][j];
+                            if(j == 0) argTok.hasLeadingSpace = configHelper.tokList[i].hasLeadingSpace;
+                            retVector.push_back(argTok);
                             // tokenCount++;
                         }
                     }
@@ -1130,6 +1152,7 @@ vector<Token> Lexer::handleDefine(vector<Token>& tokens , Token& currToken , siz
 
         // Rescan the assembled body to expand any nested macro calls (while currToken blocks recursion)
         retVector = startPreprocessing(retVector);
+        if(!retVector.empty()) retVector[0].hasLeadingSpace = currToken.hasLeadingSpace;
 
         nested_set.erase(currToken.data);
 
@@ -1871,24 +1894,43 @@ void Lexer::convertToInt(Token& victimTok){
             cout << "Invalid character literal in #if expression\n";
             exit(1);
         }
-        if(inner[0] != '\\'){
-            val = static_cast<unsigned char>(inner[0]);
-        } else if(inner.size() >= 2){
-            if(inner[1] == 'x') val = stoll(inner.substr(2), nullptr, 16);
-            else if(inner[1] >= '0' && inner[1] <= '7') val = stoll(inner.substr(1), nullptr, 8);
-            else {
-                switch(inner[1]){
-                    case 'a': val = '\a'; break;
-                    case 'b': val = '\b'; break;
-                    case 'f': val = '\f'; break;
-                    case 'n': val = '\n'; break;
-                    case 'r': val = '\r'; break;
-                    case 't': val = '\t'; break;
-                    case 'v': val = '\v'; break;
-                    default:  val = static_cast<unsigned char>(inner[1]); break;
+        unsigned int acc = 0;
+        int charCount = 0;
+        size_t i = 0;
+        while(i < inner.size()){
+            unsigned int chVal = 0;
+            if(inner[i] != '\\'){
+                chVal = static_cast<unsigned char>(inner[i++]);
+            } else if(++i >= inner.size()){
+                cout << "Invalid character literal in #if expression\n";
+                exit(1);
+            } else if(inner[i] == 'x'){
+                if(++i >= inner.size() || !isxdigit(static_cast<unsigned char>(inner[i]))){
+                    cout << "Invalid hex escape in #if character literal\n";
+                    exit(1);
+                }
+                while(i < inner.size() && isxdigit(static_cast<unsigned char>(inner[i]))){
+                    char h = inner[i++];
+                    chVal = ((chVal << 4) | (isdigit(static_cast<unsigned char>(h)) ? (h - '0') : (tolower(static_cast<unsigned char>(h)) - 'a' + 10))) & 0xFF;
+                }
+            } else if(inner[i] >= '0' && inner[i] <= '7'){
+                for(int n = 0; n < 3 && i < inner.size() && inner[i] >= '0' && inner[i] <= '7'; n++){
+                    chVal = (chVal << 3) | (inner[i++] - '0');
+                }
+                chVal &= 0xFF;
+            } else {
+                char esc = inner[i++];
+                switch(esc){
+                    case 'a': chVal = '\a'; break; case 'b': chVal = '\b'; break;
+                    case 'f': chVal = '\f'; break; case 'n': chVal = '\n'; break;
+                    case 'r': chVal = '\r'; break; case 't': chVal = '\t'; break;
+                    case 'v': chVal = '\v'; break; default:  chVal = static_cast<unsigned char>(esc); break;
                 }
             }
+            acc = (acc << 8) | chVal;
+            charCount++;
         }
+        val = (charCount == 1) ? static_cast<long long>(static_cast<signed char>(acc)) : static_cast<long long>(static_cast<int>(acc));
     } else if(victimTok.type == ID){
         val = 0;
     } else{
@@ -1916,7 +1958,8 @@ void Lexer::lineNumberNameHelper(int& lineNumberOffset , string& fileName , Toke
 bool Lexer::isBuiltInMacro(const string& name){
     return name == "__LINE__" || name == "__FILE__" ||
            name == "__DATE__" || name == "__TIME__" ||
-           name == "__STDC__" || name == "__STDC_VERSION__";
+           name == "__STDC__" || name == "__STDC_VERSION__" ||
+           name == "__STDC_HOSTED__";
 }
 
 Token Lexer::expandBuiltInMacro(const Token& currTok , int lineNumberOffset , const string& fileNameHelper){
@@ -1945,6 +1988,9 @@ Token Lexer::expandBuiltInMacro(const Token& currTok , int lineNumberOffset , co
     } else if(currTok.data == "__STDC_VERSION__"){
         res.type = INT_LITERAL;
         res.data = "201710L";
+    } else if(currTok.data == "__STDC_HOSTED__"){
+        res.type = INT_LITERAL;
+        res.data = "1";
     }
 
     return res;

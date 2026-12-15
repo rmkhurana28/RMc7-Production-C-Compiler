@@ -75,27 +75,30 @@ vector<Token> Lexer::startTokenization(){
     char c = this->lexerStack[this->lastAddedInLexerStackIndex].currentSource[0]; // initialize to first character of the file
 
     // start the loop over the given code
+    bool sawSpace = false;
     while(this->lexerStack[this->lastAddedInLexerStackIndex].currentPos < this->lexerStack[this->lastAddedInLexerStackIndex].currentSource.length()){
 
         // if(this->lexerStack[this->lastAddedInLexerStackIndex].currentPos > 0 && tokenList.back().type == PREP_INCLUDE){
         //     // cout << "Yes\n";
         // }
 
+        size_t prevTokenCount = tokenList.size();
         c = this->getCurrentChar(); // Update c to current character
 
         // check if comments
         if(c == '/'){ 
             if(this->getNextChar() == '/'){ // single line comment
                 this->handleSingleComment();
-
+                sawSpace = true;
                 continue;
             } else if(this->getNextChar() == '*'){ // multi line comments starting point found
                 this->handleMultiComment();
+                sawSpace = true;
                 continue;
             }
         }
         
-        if(c == ' ') this->skipWhiteSpaces(); // skip all white spaces
+        if(c == ' ') { this->skipWhiteSpaces(); sawSpace = true; } // skip all white spaces
         else if(isalpha(c) || c == '_') { // a-z or A-Z or _
             Token tok = this->evaluateAlphabetOrUnderScore();
             if(!tokenList.empty() && tokenList.back().type == OP_HASH && tokenList.back().line == tok.line && tokenList.back().column == 1) {
@@ -148,9 +151,15 @@ vector<Token> Lexer::startTokenization(){
             this->advanceOne();
             this->advanceLine();
             this->lexerStack[this->lastAddedInLexerStackIndex].currentColumn = 1;
+            sawSpace = true;
         } else {
             // unrecognized character, skip it for now
             this->advanceOne();
+            sawSpace = true;
+        }
+        if(tokenList.size() > prevTokenCount){
+            tokenList[prevTokenCount].hasLeadingSpace = sawSpace;
+            sawSpace = false;
         }
     }
 
@@ -181,7 +190,8 @@ string Lexer::isTokenValidDefineName(const Token& token){
             test == "__DATE__" || 
             test == "__TIME__" ||
             test == "__STDC__" ||
-            test == "__STDC_VERSION__") {
+            test == "__STDC_VERSION__" ||
+            test == "__STDC_HOSTED__") {
             return retValue; // Invalid name
         }
 

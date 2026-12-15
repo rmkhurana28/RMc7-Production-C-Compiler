@@ -1,6 +1,6 @@
 # RMc7 Syntax Reference
 
-**Version:** Phase 0 In Progress (~90%) | Phase 1 Complete | Phase 2 Frozen (~98%)  
+**Version:** Phase 0 ~97% Complete | Phase 1 Complete | Phase 2 Frozen (~98%)  
 **Target:** 90-95% ISO C Core Features
 
 ---
@@ -804,11 +804,9 @@ void do_nothing() {             // Void function
 
 ## 7. Preprocessor
 
-🟡 **In Progress (~90%)**
+✅ **~97% Complete (Core Features Stable)**
 
-> **Note:** Core preprocessing features are implemented and working for standard flows, but the preprocessor is still under active development and not yet fully stable (some known bugs and edge cases remain).
-
-The goal is to support full ISO C preprocessing, including:
+Supports core ISO C preprocessing, including:
 
 ### 7.1 #include Directive
 ✅ `#include <header.h>` (System include path resolution across standard directories)  
@@ -860,6 +858,7 @@ int n2 = QUAD(5);               // Nested body call: expands to ((((5) * 2)) * 2
 
 ### 7.4 Stringification Operator (#)
 ✅ Stringizing function macro parameters (`#param`)  
+✅ Exact source whitespace preservation (collapsing inner whitespace/comments to a single space only where present, trimming leading/trailing spaces)  
 ✅ Automatic quote escaping (inner string literal quotes escaped to `\"`)  
 
 **Examples:**
@@ -897,7 +896,7 @@ x MAKE_OP(+) 5;                  // Expands to: x += 5;
 #define VAR_STR(...) #__VA_ARGS__
 
 LOG("result: %d, %d", 1, 2);    // Expands to: printf("result: %d, %d", 1, 2);
-char *s = VAR_STR(a, b, c);     // Expands to: "a,b,c"
+char *s = VAR_STR(a, b, c);     // Expands to: "a, b, c"
 ```
 
 ### 7.7 #undef Directive
@@ -918,25 +917,26 @@ int TEMP = 200;     // Valid C variable identifier (macro definition erased)
 ```
 
 ### 7.8 Conditional Compilation
-✅ `#if` / `#elif` / `#else` / `#endif` with constant integer/character expression evaluation and `defined` / `defined(...)`  
+✅ `#if` / `#elif` / `#else` / `#endif` with 64-bit signed/unsigned integer and multi-character literal evaluation, short-circuiting (`&&`, `||`, `?:`), and `defined` / `defined(...)`  
 ✅ `#ifdef` / `#ifndef` directives  
 ✅ Nested conditional blocks and full skipping of inactive branches  
 
 ### 7.9 Other Directives & Built-In Macros
 ✅ `#pragma` directive (with `#pragma once` duplicate-header tracking)  
-✅ `#line` directive (line number and optional virtual filename overrides, isolated per `#include`)  
+✅ `#line` directive (line number and optional virtual filename overrides, isolated per `#include`, with backslash-continuation line tracking)  
 ✅ `#error` directive  
 ✅ Null directive (`#` alone on a line)  
-✅ Built-in predefined macros (`__LINE__`, `__FILE__`, `__DATE__`, `__TIME__`, `__STDC__`, `__STDC_VERSION__`)  
+✅ Built-in predefined macros (`__LINE__`, `__FILE__`, `__DATE__`, `__TIME__`, `__STDC__`, `__STDC_VERSION__`, `__STDC_HOSTED__`)  
 
-🟡 *Preprocessor is still under active development.*
+✅ *Core ISO C preprocessing is ~97% complete and stable for well-formed C.*
 
 ---
 
 ## 8. Testing Status
 
-### Completed Tests (1300+ test cases, 100% pass rate)
+### Completed Tests (1600+ test cases, 100% pass rate)
 
+- ✅ **Preprocessor:** 300+ tests (`#include` paths & guards, object/function/variadic macros, whitespace-preserving `#`, chained `##`, `#if` 64-bit signed/unsigned & short-circuiting, multi-char literals, `#line`, `#pragma`, built-ins)
 - ✅ **Type System Validation:** 87 tests
 - ✅ **Declarator Parsing:** 100+ tests (simple pointers, arrays, complex nesting, function pointers)
 - ✅ **Function Parameters:** 50+ tests (named, unnamed, variadic)
@@ -981,7 +981,7 @@ RMc7 will include a dedicated diagnostic system added after Phase 2.
 - ✅ Typedef system (complete)
 - ✅ Number literal formats (hex, octal, scientific, suffixes, hex floats)
 - ✅ Character & string escape sequences (complete ISO C set)
-- 🟡 Preprocessor (in progress)
+- ✅ Preprocessor (~97% complete)
 - 🟡 Diagnostic Engine (in progress)
 
 ---
@@ -989,11 +989,11 @@ RMc7 will include a dedicated diagnostic system added after Phase 2.
 ## 11. Implementation Timeline
 
 **Completed:**
+- ✅ **Phase 0 (97%):** Core ISO C preprocessor (directives, macros, whitespace-preserving `#`, `##`, `#include`, `#if` 64-bit signed/unsigned & short-circuiting, char literals, `#line`, `#error`, `#pragma`, built-ins)
 - ✅ **Phase 1:** Lexical Analysis (100%)
 - ✅ **Phase 2 (98%):** Type system, declarators, expressions, statements, function definitions, struct parsing, union parsing, enum parsing, typedef parsing, number literal formats, escape sequences
 
 **In Progress:**
-- 🟡 Preprocessor (in progress, ~90%)
 - 🟡 Diagnostic Engine
 
 **Upcoming:**

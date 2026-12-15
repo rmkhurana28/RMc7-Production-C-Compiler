@@ -112,7 +112,7 @@ A complete reference for all supported syntax, declarators, types, operators, an
 ## 🏗️ Compiler Architecture
 
 ### **Pipeline Phases:**
-0. **Preprocessing** - Directive handling & file inclusion (In Progress, ~90%)
+0. **Preprocessing** - Directive handling & file inclusion (~97% Complete)
 1. **Lexical Analysis** - Tokenization 
 2. **Syntax Analysis** - Parsing & AST generation (Frozen)
 3. **Semantic Analysis** - Type checking & symbol tables
@@ -125,15 +125,14 @@ A complete reference for all supported syntax, declarators, types, operators, an
 
 ## 🚀 Current Status
 
-**Phase 0 - Preprocessing:** 🟡 IN PROGRESS (~90%)
-- ✅ `#include <file.h>` and `#include "file.h"` (cross-platform include path search, nested includes, circular include protection)
-- ✅ `#define` object-like and function-like macros (nested expansions, argument pre-expansion, stringification `#`, token pasting `##`, and variadic `...` / `__VA_ARGS__`)
-- ✅ `#undef` directive
-- ✅ Conditional compilation (`#if`, `#ifdef`, `#ifndef`, `#elif`, `#else`, `#endif`, `defined`)
-- ✅ `#pragma` (including `#pragma once`), `#line`, `#error`, and null directive (`#`)
-- ✅ Built-in predefined macros (`__LINE__`, `__FILE__`, `__DATE__`, `__TIME__`, `__STDC__`, `__STDC_VERSION__`)
-
-> **Note:** Core preprocessing works for standard flows, but the preprocessor is still under active development and not yet fully stable (some known bugs and edge cases remain).
+**Phase 0 - Preprocessing:** ✅ ~97% COMPLETE
+- ✅ `#include <file.h>` and `#include "file.h"` (relative directory + include-path search, nested includes, unguarded re-includes, and circular include protection)
+- ✅ `#define` object-like and function-like macros (empty args, nested expansions, argument pre-expansion, self-recursion inhibition, whitespace-preserving stringification `#`, chained token pasting `##`, and variadic `...` / `__VA_ARGS__`)
+- ✅ `#undef` directive (object-like and function-like macros)
+- ✅ Conditional compilation (`#if`, `#ifdef`, `#ifndef`, `#elif`, `#else`, `#endif`, `defined`, 64-bit signed/unsigned arithmetic & comparisons, short-circuiting `&&`/`||`/`?:`, and multi-character literals)
+- ✅ `#pragma` (including `#pragma once`), `#line` (with backslash-continuation line tracking), `#error`, and null directive (`#`)
+- ✅ Built-in predefined macros (`__LINE__`, `__FILE__`, `__DATE__`, `__TIME__`, `__STDC__`, `__STDC_VERSION__`, `__STDC_HOSTED__`)
+- ✅ Preprocessor verification suite across multi-file headers and conditional edge cases (300+ test cases, 100% pass rate)
 
 **Phase 1 - Lexical Analysis:** ✅ COMPLETE
 - Full tokenization for all C syntax (~140 token types)
@@ -144,7 +143,7 @@ A complete reference for all supported syntax, declarators, types, operators, an
 - Line/column tracking
 
 **Phase 2 - Syntax Analysis (Parser):** 🧊 FROZEN (~98%)
-> 🧊 Parser is stable and currently frozen while Phase 0 (Preprocessing) is in progress.
+> 🧊 Parser is stable and currently frozen while Phase 0 (Preprocessing) finalizes (~97% complete).
 
 - ✅ Type collection algorithm (storage classes, qualifiers, sign/size modifiers)
 - ✅ Type validation system with compatibility rules (87 test cases, 100% pass rate)
@@ -198,7 +197,7 @@ RMc7/
 │   │   ├── Token.h          # Token definitions (~140 types)
 │   │   ├── Lexer.h          # Lexer interface
 │   │   ├── Lexer.cpp        # Lexer implementation (complete)
-│   │   └── Preprocessor.cpp # Preprocessor (directives, macros, conditionals, built-ins; under active development)
+│   │   └── Preprocessor.cpp # Preprocessor (directives, macros, conditionals, built-ins; ~97% complete)
 │   ├── parser/
 │   │   ├── Parser.h         # Parser interface
 │   │   ├── Parser.cpp       # Parser implementation (in progress)

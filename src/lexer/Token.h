@@ -146,6 +146,7 @@ struct Token {
     int column;
     string fileName;
     string filePath;
+    bool hasLeadingSpace = false;
 
     bool operator==(const Token& other) const {
         return type == other.type && data == other.data;
