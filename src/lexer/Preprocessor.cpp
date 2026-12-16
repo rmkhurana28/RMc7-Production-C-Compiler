@@ -664,6 +664,11 @@ vector<Token> Lexer::startPreprocessing(vector<Token>& tokens){
                 (evaluated+1 < tokens.size() && tokens[evaluated+1].type == PREP_IFNDEF) ) {  
             
 
+            if(evaluated+2 >= tokens.size()){
+                cout << "Out of bounds error here\n";
+                exit(1);
+            }
+
             // called helper func to handle this
             vector<Token> mySecondArray = handleMacroIf(tokens , evaluated , evaluated+2);
             
@@ -1320,7 +1325,7 @@ vector<Token> Lexer::handleDefine(vector<Token>& tokens , Token& currToken , siz
     return retVector;
 }
 
-
+// used to validate the value part of obj-macro
 bool Lexer::isValuePartValid(vector<Token>& list){
     // single # not allowed
     // double ## not allowed at extremes
@@ -1329,13 +1334,15 @@ bool Lexer::isValuePartValid(vector<Token>& list){
     
     for(size_t i=0 ; i<list.size() ; i++){
         
-        if((i == 0 && list[i].type == OP_HASH )|| // prevents # as first token, hence avoids ## at left-extreme
-            (i == list.size()-1 && list[i].type == OP_HASH)){// prevents # as last token, hence avoides ## at right-extreme         
+        if( (i == 0 && list[i].type == OP_HASH )||             // prevents # as first token, hence avoids ## at left-extreme
+            (i == list.size()-1 && list[i].type == OP_HASH)){ // prevents # as last token, hence avoids ## at right-extreme         
                 return false;
         }
 
+        // if # is found, it mush be a ##
         if(list[i].type == OP_HASH){
-            // must be a double hash
+            
+            // return false if not ##
             if(list[i-1].type != OP_HASH && list[i+1].type != OP_HASH) return false; // no need to do boundary check since both extreme cases are alr covered
 
             // must not be a 3 or more consequtive hashes
@@ -1343,46 +1350,55 @@ bool Lexer::isValuePartValid(vector<Token>& list){
 
         }
 
+        // these 2 are not allowed in obj-macro value part
         if(list[i].data == "__VA_ARGS__" || list[i].data == "__VA_OPT__") return false;
     }
 
+    // value part validated, return true
     return true;
 }
 
+// return the index of value in the args vector
 int Lexer::indexOfStringIfExist(vector<string>& args , string value){
     
     for(size_t i=0 ; i<args.size() ; i++){
-        if(value == args[i]) return i;
+        if(value == args[i]) return i; // return the index
     }
 
+    // value not found, return -1
     return -1;
 }
 
-TokenType Lexer::isCombinedStringValid(string mergedStr){
-    // checking if the stirng made from merging using ## is valid or not
+// func to check if the string merged via ## is valid or not
+TokenType Lexer::isCombinedStringValid(string mergedStr){    
 
-
+    // if merged string is empty, return ERROR
+    /*
+        empty string was alr checked before calling this func, but we had to add this check to match the pattern and sequence control
+    */
     if(mergedStr.empty()) return ERROR;
 
+    // get the token type of the merged string
     TokenType type = this->getTokenTypeOf(mergedStr);
 
-    // 1. Valid keywords, operators, delimiters, and preprocessor keywords
+    // Valid keywords, operators, delimiters, and preprocessor keywords
     if((type >= KEYWORD_INT && type <= KEYWORD_RESTRICT) ||
        (type >= OP_PLUS && type <= COMMA) ||
        (type >= PREP_INCLUDE && type <= PREP_PRAGMA)){
-        return type;
+            return type;
     }
 
-    // 2. Identifiers: must be a strictly valid C identifier
-    if(type == ID){
+    // Identifiers: must be a strictly valid C identifier
+    if(type == ID){        
         if(!isalpha(mergedStr[0]) && mergedStr[0] != '_') return ERROR;
+
         for(size_t i = 1; i < mergedStr.length(); i++){
             if(!isalnum(mergedStr[i]) && mergedStr[i] != '_') return ERROR;
         }
         return ID;
     }
 
-    // 3. Numbers: ensure all characters are valid numeric characters
+    // Numbers: ensure all characters are valid numeric characters
     if(type == INT_LITERAL || type == FLOAT_LITERAL || type == DOUBLE_LITERAL){
         bool isHex = (mergedStr.length() > 2 && mergedStr[0] == '0' && (mergedStr[1] == 'x' || mergedStr[1] == 'X'));
         size_t start = isHex ? 2 : 0;
@@ -1405,7 +1421,7 @@ TokenType Lexer::isCombinedStringValid(string mergedStr){
         return type;
     }
 
-    // 4. Character and string literals
+    // Character and string literals
     if(type == CHAR_LITERAL || type == STRING_LITERAL){
         return type;
     }
@@ -1413,37 +1429,24 @@ TokenType Lexer::isCombinedStringValid(string mergedStr){
     return ERROR;
 }
 
-vector<Token> Lexer::handleMacroIf(vector<Token>& parentTokens , size_t& evaluated , size_t currIndex){
+// function handling #if / #ifdef / #ifndef
+vector<Token> Lexer::handleMacroIf(vector<Token>& parentTokens , size_t& evaluated , size_t currIndex){        
 
-    cout << "HandleMacroIf called\n";
-    
-
-    // static counter to keep track of how many nested levels of if macro are we dealing with
-    // static unsigned long ifStackCount = 0;
-
-    // ifStackCount++;    
-
+    // keeping record of nested level of #if / #ifdef / #ifndef inside the blocks itself
     int currNestedLevel = 0;
 
+    // vector that will be returned
     vector<Token> retVector;
+    
+    // checking if the first block of the condition should be evaluated or not, depending on the directive used and the value of the expr 
+    if( (evaluated+2 < parentTokens.size() && parentTokens[evaluated+1].type == PREP_IF && evaluateIfExpr(parentTokens , currIndex)) || // true if PREP is #if and expr returns true
+        (evaluated+2 < parentTokens.size() && parentTokens[evaluated+1].type == PREP_IFDEF && (defMap.count(parentTokens[currIndex].data) > 0 || funcDefMap.count(parentTokens[currIndex].data) > 0 || isBuiltInMacro(parentTokens[currIndex].data))) || // true if PREP is #ifdef and  macro is defined
+        (evaluated+2 < parentTokens.size() && parentTokens[evaluated+1].type == PREP_IFNDEF && (defMap.count(parentTokens[currIndex].data) == 0 && funcDefMap.count(parentTokens[currIndex].data) == 0 && !isBuiltInMacro(parentTokens[currIndex].data)))){ // true if PREP is #ifndef and macro is NOT defined        
 
-    // parentTokens[evaluated].data = #
-    // parentTokens[evaluated+1].data = if or ifdef or ifndef
+        // skip the macro name if it is ifdef or ifndef
+        if(parentTokens[evaluated+1].type != PREP_IF) currIndex++;        
 
-    // parentTokens[currIndex].data = start of expr of if or macro name for ifdef/ifndef
-
-    if( (parentTokens[evaluated+1].type == PREP_IF && evaluateIfExpr(parentTokens , currIndex)) || // true if PREP is #if and expr returns true
-        (parentTokens[evaluated+1].type == PREP_IFDEF && (defMap.count(parentTokens[currIndex].data) > 0 || funcDefMap.count(parentTokens[currIndex].data) > 0 || isBuiltInMacro(parentTokens[currIndex].data))) || // true if PREP is #ifdef and  macro is defined
-        (parentTokens[evaluated+1].type == PREP_IFNDEF && (defMap.count(parentTokens[currIndex].data) == 0 && funcDefMap.count(parentTokens[currIndex].data) == 0 && !isBuiltInMacro(parentTokens[currIndex].data)))){ // true if PREP is #ifndef and macro is NOT defined        
-
-        if(parentTokens[evaluated+1].type != PREP_IF) currIndex++; // skip the macro name if it is ifdef or ifndef
-
-
-        /*
-            sequence control reaches here, it means the first cond of the #if or #ifdef or #ifndef is true, hence proceed accordingly
-        */
-
-        // keep adding tokens till #elif or #else or #endif
+        // keep adding tokens till #elif or #else or #endif, also respecting the nested level
         while(currIndex < parentTokens.size() && (currNestedLevel != 0 || (parentTokens[currIndex].type != PREP_ELSE && parentTokens[currIndex].type != PREP_ENDIF && parentTokens[currIndex].type != PREP_ELIF))){
 
             // nested level increasing if token is #if or #ifdef or #ifndef
@@ -1452,10 +1455,18 @@ vector<Token> Lexer::handleMacroIf(vector<Token>& parentTokens , size_t& evaluat
             // nested level decreases if token is #endif
             if(parentTokens[currIndex].type == PREP_ENDIF) currNestedLevel--;
             
+            // push to the retVector, and advance the index
             retVector.push_back(parentTokens[currIndex++]);            
         }        
 
-        retVector.pop_back(); // remove the extra #token that was added        
+        // error if not exited properly
+        if(currIndex == parentTokens.size()){
+            cout << "Missing further tokens\n";
+            exit(1);
+        }
+
+        // remove the extra # token that was added       
+        if(!retVector.empty()) retVector.pop_back();  
 
         // now, skip all tokens till #endif
         while(currIndex < parentTokens.size() && (currNestedLevel != 0 || parentTokens[currIndex].type != PREP_ENDIF)){
@@ -1466,7 +1477,14 @@ vector<Token> Lexer::handleMacroIf(vector<Token>& parentTokens , size_t& evaluat
             // nested level decreases if token is #endif
             if(parentTokens[currIndex].type == PREP_ENDIF) currNestedLevel--;
 
+            // advance the index
             currIndex++;      
+        }
+
+        // error if not exited properly
+        if(currIndex >= parentTokens.size() || parentTokens[currIndex].type != PREP_ENDIF){
+            cout << "Syntax issue here\n";
+            exit(1);
         }
 
         // set evaluated to the next token after #endif
@@ -1475,15 +1493,16 @@ vector<Token> Lexer::handleMacroIf(vector<Token>& parentTokens , size_t& evaluat
         // do preprocessing on the block 
         retVector = startPreprocessing(retVector);
 
-
     } else{
         /*
             here, this else means the first if cond was not true
             so, now check if there is #elif or #else or it directly ends with #endif
         */
 
+        // helper to evaluate further blocks if needed
         comeBack:
 
+        // skip tokens till #elif or #else or #endif, also respecting the nested level
         while(currIndex < parentTokens.size() && (currNestedLevel != 0 || (parentTokens[currIndex].type != PREP_ELSE && parentTokens[currIndex].type != PREP_ENDIF && parentTokens[currIndex].type != PREP_ELIF))){
 
             // nested level increasing if token is #if or #ifdef or #ifndef
@@ -1492,16 +1511,21 @@ vector<Token> Lexer::handleMacroIf(vector<Token>& parentTokens , size_t& evaluat
             // nested level decreases if token is #endif
             if(parentTokens[currIndex].type == PREP_ENDIF) currNestedLevel--;
 
+            // advance the index
             currIndex++;          
         }
 
+        // if the next block starts from #elif
         if(currIndex < parentTokens.size() && parentTokens[currIndex].type == PREP_ELIF){
-            // check the cond and if it is true, evaluate this block, if not go back to finding the next #elif or #else or #endif
+            // check the cond 
+                // if it is true, evaluate this block
+                // if not go back to finding the next #elif or #else or #endif
 
-            currIndex++; // set currIndex to first token of expr
+            // set currIndex to first token of expr
+            currIndex++; 
             
-            if(evaluateIfExpr(parentTokens , currIndex)){
-                // evaluate this block
+            // if the expresession is true
+            if(evaluateIfExpr(parentTokens , currIndex)){                
 
                 // keep adding tokens till #elif or #else or #endif
                 while(currIndex < parentTokens.size() && (currNestedLevel != 0 || (parentTokens[currIndex].type != PREP_ELSE && parentTokens[currIndex].type != PREP_ENDIF && parentTokens[currIndex].type != PREP_ELIF))){
@@ -1512,10 +1536,18 @@ vector<Token> Lexer::handleMacroIf(vector<Token>& parentTokens , size_t& evaluat
                     // nested level decreases if token is #endif
                     if(parentTokens[currIndex].type == PREP_ENDIF) currNestedLevel--;
 
+                    // add token to retVector and advance the index
                     retVector.push_back(parentTokens[currIndex++]);            
                 }        
+
+                // error if not exited properly
+                if(currIndex >= parentTokens.size()){
+                    cout << "Expected closing tokens\n";
+                    exit(1);
+                }
             
-                retVector.pop_back(); // remove the extra #token that was added  
+                // remove the extra # token that was added  
+                if(!retVector.empty()) retVector.pop_back(); 
 
                 // now, skip all tokens till #endif
                 while(currIndex < parentTokens.size() && (currNestedLevel != 0 || parentTokens[currIndex].type != PREP_ENDIF)){
@@ -1526,7 +1558,14 @@ vector<Token> Lexer::handleMacroIf(vector<Token>& parentTokens , size_t& evaluat
                     // nested level decreases if token is #endif
                     if(parentTokens[currIndex].type == PREP_ENDIF) currNestedLevel--;
 
+                    // advance the index
                     currIndex++;      
+                }
+
+                // error if not exited properly
+                if(currIndex >= parentTokens.size() || parentTokens[currIndex].type != PREP_ENDIF){
+                    cout << "Syntax issue here\n";
+                    exit(1);
                 }
             
                 // set evaluated to the next token after #endif
@@ -1534,15 +1573,22 @@ vector<Token> Lexer::handleMacroIf(vector<Token>& parentTokens , size_t& evaluat
             
                 // do preprocessing on the block 
                 retVector = startPreprocessing(retVector);
-            } else{
-                // go back                
-
+            } 
+            
+            // expr is false, check for further blocks
+            else{            
+                // continue checking further blocks
                 goto comeBack;
             }
         }
+
+        // if the next block starts from #else
         else if(currIndex < parentTokens.size() && parentTokens[currIndex].type == PREP_ELSE){
+
+            // advance the token 
             currIndex++;
 
+            // keep adding tokens till #endif
             while(currIndex < parentTokens.size() && (currNestedLevel != 0 || parentTokens[currIndex].type != PREP_ENDIF)){
 
                 // nested level increasing if token is #if or #ifdef or #ifndef
@@ -1551,22 +1597,40 @@ vector<Token> Lexer::handleMacroIf(vector<Token>& parentTokens , size_t& evaluat
                 // nested level decreases if token is #endif
                 if(parentTokens[currIndex].type == PREP_ENDIF) currNestedLevel--;
 
+                // add the token to retVector and advance the index
                 retVector.push_back(parentTokens[currIndex++]);                            
             }
 
-            retVector.pop_back(); // remove the extra #token that was added    
+            // error if not exited properly
+            if(currIndex >= parentTokens.size()){
+                cout << "Syntax closing error\n";
+                exit(1);
+            }
 
-            // set evaluated to the next token after #ifdef
+            // remove the extra # token that was added    
+            if(!retVector.empty()) retVector.pop_back(); 
+
+            // set evaluated to the next token after #endif
             evaluated = currIndex + 1;
 
             // do preprocessing on the block 
             retVector = startPreprocessing(retVector);
-        } else if (currIndex < parentTokens.size() && parentTokens[currIndex].type == PREP_ENDIF){
-            // set evaluated to the next token after #ifdef
+        } 
+        
+        // if the next token is #endif
+        else if (currIndex < parentTokens.size() && parentTokens[currIndex].type == PREP_ENDIF){
+            // set evaluated to the next token after #endif
             evaluated = currIndex + 1;              
+        } 
+        
+        // unknown token, syntax error
+        else{
+            cout << "Error is here\n";
+            exit(1);
         }
     }
 
+    // return the retVector
     return retVector;
 }
 
