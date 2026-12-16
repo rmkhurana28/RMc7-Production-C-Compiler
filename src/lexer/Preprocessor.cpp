@@ -1968,99 +1968,135 @@ IfVal Lexer::performEvaluation(vector<Token>& parentTokens , size_t& index , int
     return left;
 }
 
+// helper func to skip specific tokens
 void Lexer::extraSkipHelper(vector<Token>& parentTokens , size_t& index , int currPrecedenceLevel){
+
+    // helper stack to track expected tokens
     stack<TokenType> myStack;
 
+    // helper to store tokenType of the token
     TokenType currType;
 
+    // initial next precedence (acting as MAX)
     int nextPred = 20;    
 
+    // keep prasing tokens till end of line
     while(index < parentTokens.size() && parentTokens[index].line == parentTokens[index-1].line){
 
+        // store the token type of current token
         currType = parentTokens[index].type;
-
+        
         if(myStack.empty()){
+
+            // if myStack is empty and token is ) or : break and return
             if(currType == RPAREN || currType == OP_COLON){
                 break;
             } 
 
+            // get the precedence of the next token
             nextPred = getPrecedenceCode(parentTokens[index]);       
 
+            // break and return if next pred is valid (!= -1) and less or equal
             if(nextPred != -1 && nextPred <= currPrecedenceLevel) break;
         }                         
 
+        // advance the index
         index++;
 
+        // push ( to stack for marking that we are inside it
         if(currType == LPAREN) myStack.push(LPAREN);
     
+        // push ? to stack for marking that we are inside it
         if(currType == OP_QUESTION) myStack.push(OP_QUESTION);
 
+        
         if(currType == RPAREN) {
+
+            // error if ) is found wihtout ( being there on top of stack
             if(myStack.empty() || myStack.top() != LPAREN){
                 cout << "extra skip bug-1\n";
                 exit(1);
             } else 
+                // pop top if ) was expected
                 myStack.pop();
         }
 
         if(currType == OP_COLON){
+
+            // error if : is found wihtout ? being there on top of stack
             if(myStack.empty() || myStack.top() != OP_QUESTION){
                 cout << "extra skip bug-2\n";
                 exit(1);
             } else 
+                // pop top if : was expected                
                 myStack.pop();
         }
     }
 
+    // skipping done, return
     return;
 }
 
+// helper func to skip ternary branch tokens
 void Lexer::ternarySkipHelper(vector<Token>& parentTokens , size_t& index , TokenType skipTillType){
 
+    // helper stack to track expected tokens
     stack<TokenType> myStack;
     
+    // helper to store tokenType of the token
     TokenType currType;
 
     // stop when stop token type is reached and stack is empty
     while((index < parentTokens.size() && parentTokens[index].line == parentTokens[index-1].line) && (parentTokens[index].type != skipTillType || !myStack.empty())){
 
+        // stop at outer ) or : when skipping to end of ternary branch
         if(skipTillType == END_OF_FILE && myStack.empty() && (parentTokens[index].type == RPAREN || parentTokens[index].type == OP_COLON)){
             break;
         }
         
+        // get the tokenType and advance the index
         currType = parentTokens[index++].type;
 
+        // push ( to stack for marking that we are inside it
         if(currType == LPAREN) myStack.push(LPAREN);
 
+        // push ? to stack for marking that we are inside it
         if(currType == OP_QUESTION) myStack.push(OP_QUESTION);
 
         if(currType == RPAREN) {
+            
+            // error if ) is found wihtout ( being there on top of stack
             if(myStack.empty() || myStack.top() != LPAREN){
                 cout << "Ternary skip stack error-1\n";
                 exit(1);
             } else 
+                // pop top if ) was expected
                 myStack.pop();
         }
 
         if(currType == OP_COLON){
+            // error if : is found wihtout ? being there on top of stack
             if(myStack.empty() || myStack.top() != OP_QUESTION){
                 cout << "Ternary skip stack error-2\n";
                 exit(1);
             } else 
+                // pop top if : was expected        
                 myStack.pop();
         }
 
     }
     
+    // error if stack not empty in the end
     if(!myStack.empty()){
         cout << "Possible bound issue\n";
         exit(1);
     }
     
-
+    // skipping complete, return
     return;
 }
 
+// return the precedence code for current token
 int Lexer::getPrecedenceCode(Token& myTok){
     switch(myTok.type){
         case OP_STAR:
@@ -2109,7 +2145,7 @@ int Lexer::getPrecedenceCode(Token& myTok){
     }
 }
 
-
+// evaluate left and right and return final answer
 IfVal Lexer::performCalculation(IfVal left , IfVal right , Token& opTok){
     bool isUns = left.isUnsigned || right.isUnsigned;
     long long sLeft = static_cast<long long>(left.val);
@@ -2159,6 +2195,7 @@ IfVal Lexer::performCalculation(IfVal left , IfVal right , Token& opTok){
     }
 }
 
+// convert token to int token
 void Lexer::convertToInt(Token& victimTok){
     if((victimTok.type >= OP_PLUS && victimTok.type <= OP_RSHIFT) ||
        victimTok.type == OP_QUESTION || victimTok.type == OP_COLON ||
@@ -2235,17 +2272,22 @@ void Lexer::convertToInt(Token& victimTok){
     return;
 }
 
+// func to update the line number and file name if required
 void Lexer::lineNumberNameHelper(int& lineNumberOffset , string& fileName , Token& victimTok){    
 
+    // update the line number
     victimTok.line += lineNumberOffset;
 
+    // filename offset not present, return
     if(fileName == "") return;
 
+    // update the file name
     victimTok.fileName = fileName;
 
     return;
 }
 
+// return if current string is built-in macro or not
 bool Lexer::isBuiltInMacro(const string& name){
     return name == "__LINE__" || name == "__FILE__" ||
            name == "__DATE__" || name == "__TIME__" ||
@@ -2253,6 +2295,7 @@ bool Lexer::isBuiltInMacro(const string& name){
            name == "__STDC_HOSTED__";
 }
 
+// func to deal with built-in macro
 Token Lexer::expandBuiltInMacro(const Token& currTok , int lineNumberOffset , const string& fileNameHelper){
     Token res = currTok;
 
