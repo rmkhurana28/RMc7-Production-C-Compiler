@@ -1634,39 +1634,46 @@ vector<Token> Lexer::handleMacroIf(vector<Token>& parentTokens , size_t& evaluat
     return retVector;
 }
 
+// func to evaluate the expr of #if / #elif
+bool Lexer::evaluateIfExpr(vector<Token>& parentTokens , size_t& currIndex){    
 
-bool Lexer::evaluateIfExpr(vector<Token>& parentTokens , size_t& currIndex){
-
-    // bool elementNormalized = false;
-
+    // index saver helper
     size_t idx = currIndex;
-    
-    // unordered_set<size_t> deletedIdx;
 
+    // helper vector to store tokens
     vector<Token> newTokens;
 
+    // keep evaluating tokens on the same line
     while(idx < parentTokens.size() && parentTokens[idx].line == parentTokens[idx-1].line){
-
-        // if(deletedIdx.count(idx) > 0) {
-        //     idx++;
-        //     continue;
-        // }
 
         // check for defined macro or defined(macro)
         if(parentTokens[idx].type == ID && parentTokens[idx].data == "defined"){
 
-            // mark defined token to be deleted
-            // deletedIdx.insert(idx);
+            // advance token
+            idx++;
+
+            // bound check
+            if(idx >= parentTokens.size() || parentTokens[idx].line != parentTokens[idx-1].line){
+                cout << "bound error if expr\n";
+                exit(1);
+            }
 
             // true if ( is there 
-            bool parenFound = parentTokens[++idx].type == LPAREN;
+            bool parenFound = parentTokens[idx].type == LPAREN;
 
             // skip ( if present
-            // if(parenFound) deletedIdx.insert(idx++); // mark ( to be deleted    
             if(parenFound) idx++;
 
+            // bound check
+            if(idx >= parentTokens.size() || parentTokens[idx].line != parentTokens[idx-1].line){
+                cout << "bound error if expr-2\n";
+                exit(1);
+            }
+
+            // overwrite the tokenType to int
             parentTokens[idx].type = INT_LITERAL;
 
+            // update the token data to be 1/0 depending if it is defined or not
             if(defMap.count(parentTokens[idx].data) > 0 || funcDefMap.count(parentTokens[idx].data) > 0 || isBuiltInMacro(parentTokens[idx].data)){
                 parentTokens[idx].data = "1";
             } else{
@@ -1674,17 +1681,26 @@ bool Lexer::evaluateIfExpr(vector<Token>& parentTokens , size_t& currIndex){
             }
             newTokens.push_back(parentTokens[idx++]);
 
-            // skip ) is ( was present
-            // if(parenFound) deletedIdx.insert(idx++); // mark ) to be deleted   
-            if(parenFound) idx++;    
+            // skip ) if ( was present
+            if(parenFound){
+                if(idx >= parentTokens.size() || parentTokens[idx].line != parentTokens[idx-1].line || parentTokens[idx].type != RPAREN){
+                    cout << "bound error if expr-3\n";
+                    exit(1);
+                }
+                idx++;
+            }
 
         } else{
+
+            // add token to vector if not ID or "defined"
             newTokens.push_back(parentTokens[idx++]);
         }
     }
 
+    // perform preprocessing on the tokens collected
     newTokens = startPreprocessing(newTokens);
 
+    // convert each token to int
     for(auto& each : newTokens){
         convertToInt(each);
     }
@@ -1708,57 +1724,90 @@ bool Lexer::evaluateIfExpr(vector<Token>& parentTokens , size_t& currIndex){
         01) ? :
     */
 
+    // helper index to pass to func
     size_t myIndex = 0;
     
+    // update the index back
     currIndex = idx;
     
-    return performEvaluation(newTokens,myIndex,0).val != 0;
-
-
-    // while(currIndex < parentTokens.size() && parentTokens[currIndex].line == parentTokens[currIndex-1].line){
-    //     currIndex++;
-    // }
-
-
-    // return true;
+    // return the evaluated ans from this expr
+    return performEvaluation(newTokens,myIndex,0).val != 0;    
 }
 
+// func to get the final value of the expr, mini recursive-decent parser 
 IfVal Lexer::performEvaluation(vector<Token>& parentTokens , size_t& index , int currPrecedence){
     
+    // helper stack
     static stack<TokenType> expectedStack;
 
+    // initialized left
     IfVal left = {0ULL, false};
 
-    if(parentTokens[index].type == LPAREN){
+    // ( found, recursive case
+    if(index < parentTokens.size() &&  parentTokens[index].type == LPAREN){
+
+        // update expected stack
         expectedStack.push(RPAREN);
 
+        // advance the index
         index++;
 
+        // get the answer recrsively
         left = performEvaluation(parentTokens , index , 0); 
 
-        index++; // skip )
+        // check for mising )
+        if(index >= parentTokens.size() || parentTokens[index].type != RPAREN){
+            cout << "expected ) here to close (\n";
+            exit(1);
+        }
 
+        // skip )
+        index++; 
+
+        // pop ) from expected stack
         expectedStack.pop();
-    } else if(parentTokens[index].type == OP_PLUS || parentTokens[index].type == OP_MINUS || parentTokens[index].type == OP_NOT || parentTokens[index].type == OP_TILDE) {
         
-        TokenType& unaryOpTokenType = parentTokens[index++].type;
+    } 
+    
+    // if token is unary
+    else if(index < parentTokens.size() && (parentTokens[index].type == OP_PLUS || parentTokens[index].type == OP_MINUS || parentTokens[index].type == OP_NOT || parentTokens[index].type == OP_TILDE)) {
+        
+        // store the current tokenType
+        TokenType& unaryOpTokenType = parentTokens[index++].type;        
 
+        // get the value recursively
         left = performEvaluation(parentTokens , index , 12);
 
+        // unary token is -
         if(unaryOpTokenType == OP_MINUS){
             left.val = 0ULL - left.val;
-        } else if(unaryOpTokenType == OP_NOT){
+        } 
+        
+        // unary token is !
+        else if(unaryOpTokenType == OP_NOT){
             left.val = (left.val == 0) ? 1ULL : 0ULL;
             left.isUnsigned = false;
-        } else if(unaryOpTokenType == OP_TILDE){
-            left.val = ~left.val;
         } 
-        // else if(unaryOpTokenType == OP_PLUS){ // OP_PLUS does noting to left, so can completely ignore it
-        //     left = +left;
-        // }
+        
+        // unary token is ~
+        else if(unaryOpTokenType == OP_TILDE){
+            left.val = ~left.val;
+        }
 
-
+        // unary token is + (no-op)
+        else if(unaryOpTokenType == OP_PLUS){
+            // OP_PLUS does nothing to left
+        }
+        
+        // unknown token, will never reach here btw 
+        else{
+            cout << "Unknown token found here\n";
+            exit(1);
+        }
+        
     }
+
+    // normal token, evaluate properly and set left
     else{
         const string& tokData = parentTokens[index++].data;
         bool isUnsigned = !tokData.empty() && tokData.back() == 'U';
@@ -1766,44 +1815,54 @@ IfVal Lexer::performEvaluation(vector<Token>& parentTokens , size_t& index , int
     }
 
     
-
+    // keep parsing untill end of tokens in the vector
     while(index < parentTokens.size()){
 
+        // store the token
         Token& opTok = parentTokens[index];
 
+        // ) found
         if(opTok.type == RPAREN){
+
+            // ) was expected, return safely
             if(!expectedStack.empty() && expectedStack.top() == RPAREN){
                 return left;
-            } else{
+            } 
+            
+            // unknwon ) found
+            else{
                 cout << "Unexpected ) in preprocessor\n";
                 exit(1);
             }
         }
 
+        // : found
         if(opTok.type == OP_COLON){
+
+            // : was expected, return safely
             if(!expectedStack.empty() && expectedStack.top() == OP_COLON){
                 return left;
-            } else{
+            }             
+            
+            // unknown : found
+            else{
                 cout << "Unexpected : in preprocessor\n";
                 exit(1);
             }
-        }
-
-        
+        }        
 
         // get precedence of next operator
         int nextPred = getPrecedenceCode(opTok);        
-
-        // && 3
-        // || 2
 
         // if next precedence is less or equal, return left
         if(nextPred <= currPrecedence) {
             return left;
         } 
 
-        // add case for ternary here
+        // special handling for ternary operator
         if(opTok.type == OP_QUESTION){
+            
+            // advance the token
             index++;
 
             /*
@@ -1812,75 +1871,101 @@ IfVal Lexer::performEvaluation(vector<Token>& parentTokens , size_t& index , int
 
             IfVal value;
 
+            // left is true, hence evaluate left branch and skip right branch
             if(left.val){
+
+                // add : to expectd stack
                 expectedStack.push(OP_COLON);
-                // will stop at :
+                
+                // get the value of left branch, will stop at :
                 value = performEvaluation(parentTokens , index , 0);
 
-                index++; // skip :
+                // bound and closing check
+                if(index >= parentTokens.size() || parentTokens[index].type != OP_COLON){
+                    cout << "Expected : here\n";
+                    exit(1);
+                }
+
+                // skip :
+                index++; 
 
                 // add code to skip the next branch till EOF or current line ending 
                 ternarySkipHelper(parentTokens , index , END_OF_FILE);
 
                 expectedStack.pop();                   
-            } else{
+            } 
+            
+            // left is false, hence skip left branch and evaluate right branch
+            else{
                 // add code to skip till the :
                 ternarySkipHelper(parentTokens , index , OP_COLON);
 
-                index++; // skip :
+                // bound and closing check
+                if(index >= parentTokens.size() || parentTokens[index].type != OP_COLON){
+                    cout << "Expected : here-2\n";
+                    exit(1);
+                }
 
+                // skip :
+                index++; 
+
+                // get the value of right branch
                 value = performEvaluation(parentTokens , index , 0);
-            }
-                                    
-            
-             
+            }                                                            
 
-            left = value;
-
-            return left;
+            // return value (acting as left)
+            return value;
         }
 
+        // advance the token
         index++;
 
-        // add checks for && and || 
-        // for && , evaluate right side only when left is true
-        // for || , evaluate right side only when left is false
+        // bound and closing check
+        if(index >= parentTokens.size()){
+            cout << "Expected proper bound here\n";
+            exit(1);
+        }        
 
+        // && case, evaluate right side only when left is true
         if(nextPred == 3){
-            // skip right if left is false
-
+            
+            // if left is true, need to check more conditions, hence do NOT skip right side of && , and jump over the skip statements
             if(left.val) goto continueEvaluation;
 
+            // set left as false
             left = {0ULL, false};
 
-            // skip right side now
+            // skip right side now, since entire expr is false anyways
             extraSkipHelper(parentTokens , index , 3);
             continue;
         } 
 
+        // || case, evaluate right side only when left is false
         if(nextPred == 2){
-            // skip right if left is true
-            
+
+            // if left is false, need to check more conditions, hence do NOT skip right side of || , and jump over the skip statements
             if(!left.val) goto continueEvaluation;
 
+            // set left as true
             left = {1ULL, false};
 
-            // skip rihgt side now  
+            // skip rihgt side now, since entire expr is true anyways
             extraSkipHelper(parentTokens , index , 2);
             continue;
         }
 
+        // helper to skip right side if required
         continueEvaluation:
 
+        // get the right expr and continue evaluation
         IfVal right = performEvaluation(parentTokens , index , nextPred);
 
+        // get the final result
         left = performCalculation(left , right, opTok);
     }
     
-    
+    // return left
     return left;
-
-
 }
 
 void Lexer::extraSkipHelper(vector<Token>& parentTokens , size_t& index , int currPrecedenceLevel){
