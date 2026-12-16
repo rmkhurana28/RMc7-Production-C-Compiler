@@ -3,7 +3,7 @@
 
 #include "ASTNode.h"
 #include <vector>
-#include <fstream>
+#include <ostream>
 
 using namespace std;
 
@@ -18,7 +18,7 @@ class DeclarationNode;
 class StatementNode : public ASTNode {
 public:
     virtual ~StatementNode() {}
-    virtual void print(ofstream& out, const string& indent = "") {
+    virtual void print(ostream& out, const string& indent = "") {
         out << indent << "Generic Statement (print not implemented)\n";
     }
     
@@ -36,7 +36,7 @@ public:
     
     ExpressionStatementNode(ExpressionNode* expr) : expression(expr) {}
     ~ExpressionStatementNode();
-    void print(ofstream& out, const string& indent = "");
+    void print(ostream& out, const string& indent = "");
 };
 
 class IfStatementNode : public StatementNode {
@@ -48,7 +48,7 @@ public:
 
     IfStatementNode(ExpressionNode* cond, BlockExpressionNode* ifBlk, bool hasElse, BlockExpressionNode* elseBlk);
     ~IfStatementNode();
-    void print(ofstream& out, const string& indent = "");
+    void print(ostream& out, const string& indent = "");
 };
 
 class WhileStatementNode : public StatementNode {
@@ -58,7 +58,7 @@ public:
 
     WhileStatementNode(ExpressionNode* cond, BlockExpressionNode* blk);
     ~WhileStatementNode();
-    void print(ofstream& out, const string& indent = "");
+    void print(ostream& out, const string& indent = "");
 };
 
 class DoWhileStatementNode : public StatementNode {
@@ -68,7 +68,7 @@ public:
 
     DoWhileStatementNode(ExpressionNode* cond, BlockExpressionNode* blk);
     ~DoWhileStatementNode();
-    void print(ofstream& out, const string& indent = "");
+    void print(ostream& out, const string& indent = "");
 };
 
 class ForStatementNode : public StatementNode {
@@ -80,7 +80,7 @@ public:
 
     ForStatementNode(vector<ASTNode*> inits, ExpressionNode* cond, ExpressionNode* incr, BlockExpressionNode* blk);
     ~ForStatementNode();
-    void print(ofstream& out, const string& indent = "");
+    void print(ostream& out, const string& indent = "");
 };
 
 class SwitchStatementNode : public StatementNode {
@@ -90,7 +90,7 @@ public:
 
     SwitchStatementNode(ExpressionNode* cond, BlockExpressionNode* blk);
     ~SwitchStatementNode();
-    void print(ofstream& out, const string& indent = "");
+    void print(ostream& out, const string& indent = "");
 };
 
 class CaseLabelNode : public StatementNode {
@@ -99,28 +99,28 @@ public:
 
     CaseLabelNode(ExpressionNode* expr);
     ~CaseLabelNode();
-    void print(ofstream& out, const string& indent = "");
+    void print(ostream& out, const string& indent = "");
 };
 
 class DefaultLabelNode : public StatementNode {
 public:
     DefaultLabelNode() {}
     ~DefaultLabelNode() {}
-    void print(ofstream& out, const string& indent = "");
+    void print(ostream& out, const string& indent = "");
 };
 
 class BreakStatementNode : public StatementNode {
 public:
     BreakStatementNode() {}
     ~BreakStatementNode() {}
-    void print(ofstream& out, const string& indent = "");
+    void print(ostream& out, const string& indent = "");
 };
 
 class ContinueStatementNode : public StatementNode {
 public:
     ContinueStatementNode() {}
     ~ContinueStatementNode() {}
-    void print(ofstream& out, const string& indent = "");
+    void print(ostream& out, const string& indent = "");
 };
 
 class ReturnStatementNode : public StatementNode {
@@ -129,7 +129,7 @@ public:
 
     ReturnStatementNode(ExpressionNode* expr);
     ~ReturnStatementNode();
-    void print(ofstream& out, const string& indent = "");
+    void print(ostream& out, const string& indent = "");
 };
 
 class GotoStatementNode : public StatementNode {
@@ -138,7 +138,7 @@ public:
 
     GotoStatementNode(ExpressionNode* id);
     ~GotoStatementNode();
-    void print(ofstream& out, const string& indent = "");
+    void print(ostream& out, const string& indent = "");
 };
 
 class LabelStatementNode : public StatementNode {
@@ -147,7 +147,7 @@ public:
 
     LabelStatementNode(ExpressionNode* id);
     ~LabelStatementNode();
-    void print(ofstream& out, const string& indent = "");
+    void print(ostream& out, const string& indent = "");
 };
 
 #endif

@@ -4,6 +4,7 @@
 #include "../lexer/Token.h"
 #include <vector>
 #include <string>
+#include <ostream>
 #include "ASTNode.h"
 using namespace std;
 
@@ -58,7 +59,10 @@ class dataTypeHolder{
     friend class ParameterNode;  // Allow ParameterNode access for recursive printing
     friend class CastNode;  // Allow CastNode to print type information
     friend class SizeofNode;  // Allow SizeofNode to print type information
-    friend void printParametersRecursive(ofstream&, const vector<ParameterNode>&, const string&);  // Allow helper function
+    friend void printParametersRecursive(ostream&, const vector<ParameterNode>&, const string&);  // Allow helper function
+    friend string formatTypeHolder(const dataTypeHolder*);
+    friend string formatDeclType(const dataTypeHolder&, bool, bool);
+    friend int findStarsInDataType(const dataTypeHolder&);
     friend class Parser;
     
 private:
@@ -104,7 +108,9 @@ class varNameHolder{
     friend class TypedefDeclarationNode;   // Allow TypedefDeclarationNode to print
     friend class ParameterNode;  // Allow ParameterNode access for recursive printing
     friend class Parser;
-    friend void printParametersRecursive(ofstream&, const vector<ParameterNode>&, const string&);  // Allow helper function
+    friend void printParametersRecursive(ostream&, const vector<ParameterNode>&, const string&);  // Allow helper function
+    friend string getDeclaratorName(const varNameHolder&);
+    friend string formatDeclaratorShape(const varNameHolder&);
 private:
     Parser& parser; // reference to main parser object
 

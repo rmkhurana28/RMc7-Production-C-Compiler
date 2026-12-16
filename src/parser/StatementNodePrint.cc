@@ -1,405 +1,123 @@
 #include "StatementNode.h"
 #include "ExpressionNode.h"
 #include "DeclarationNode.h"
-#include <fstream>
 
 using namespace std;
 
-static void printBlockContents(BlockExpressionNode* block, ofstream& out, const string& indent) {
-    out << indent << "Compound Block:\n";
-    for (size_t i = 0; i < block->expressions.size(); i++) {
-        if (block->expressions[i]) {
-            StatementNode* stmt = dynamic_cast<StatementNode*>(block->expressions[i]);
-            if (stmt) {
-                stmt->print(out, indent + "    ");
-            } else {
-                DeclarationNode* decl = dynamic_cast<DeclarationNode*>(block->expressions[i]);
-                if (decl) {
-                    ofstream tempFile("temp_member.txt");
-                    decl->print(tempFile);
-                    tempFile.close();
-                    ifstream readFile("temp_member.txt");
-                    string line;
-                    while(getline(readFile, line)) {
-                        out << indent << "    " << line << "\n";
-                    }
-                    readFile.close();
-                    remove("temp_member.txt");
-                } else {
-                    BlockExpressionNode* nestedBlock = dynamic_cast<BlockExpressionNode*>(block->expressions[i]);
-                    if (nestedBlock) {
-                        printBlockContents(nestedBlock, out, indent + "    ");
-                    } else {
-                        out << indent << "    [Non-statement/declaration node]\n";
-                    }
-                }
-            }
+static void printASTNodeList(const vector<ASTNode*>& nodes, ostream& out, const string& indent, const char* emptyLabel = "(empty)") {
+    if (nodes.empty()) {
+        out << indent << emptyLabel << "\n";
+        return;
+    }
+
+    for (ASTNode* node : nodes) {
+        if (!node) {
+            out << indent << "[NULL node]\n";
+            continue;
         }
-    }
-}
-
-void ExpressionStatementNode::print(ofstream& out, const string& indent) {
-    out << indent << "Expression Statement:\n";
-    if (expression) {
-        expression->print(out, indent + "  ");
-        out << "\n"; // Ensure newline after expression
-    } else {
-        out << indent << "  NULL\n";
-    }
-}
-
-void IfStatementNode::print(ofstream& out, const string& indent) {
-    out << indent << "If Statement:\n";
-    out << indent << "  Condition:\n";
-    if (ifCond) {
-        ifCond->print(out, indent + "    ");
-        out << "\n";
-    } else {
-        out << indent << "    NULL\n";
-    }
-    out << indent << "  If Block:\n";
-    if (ifBlock) {
-        if (ifBlock->expressions.empty()) {
-            out << indent << "    (empty block)\n";
+        if (StatementNode* stmt = dynamic_cast<StatementNode*>(node)) {
+            stmt->print(out, indent);
+        } else if (DeclarationNode* decl = dynamic_cast<DeclarationNode*>(node)) {
+            decl->print(out, indent);
+        } else if (BlockExpressionNode* nestedBlock = dynamic_cast<BlockExpressionNode*>(node)) {
+            out << indent << "CompoundBlock:\n";
+            printASTNodeList(nestedBlock->expressions, out, indent + "  ");
+        } else if (ExpressionNode* expr = dynamic_cast<ExpressionNode*>(node)) {
+            expr->print(out, indent);
+            out << "\n";
         } else {
-            for (size_t i = 0; i < ifBlock->expressions.size(); i++) {
-                if (ifBlock->expressions[i]) {
-                    StatementNode* stmt = dynamic_cast<StatementNode*>(ifBlock->expressions[i]);
-                    if (stmt) {
-                        stmt->print(out, indent + "    ");
-                    } else {
-                        DeclarationNode* decl = dynamic_cast<DeclarationNode*>(ifBlock->expressions[i]);
-                        if (decl) {
-                            ofstream tempFile("temp_member.txt");
-                            decl->print(tempFile);
-                            tempFile.close();
-                            ifstream readFile("temp_member.txt");
-                            string line;
-                            while(getline(readFile, line)) {
-                                out << indent << "    " << line << "\n";
-                            }
-                            readFile.close();
-                            remove("temp_member.txt");
-                        } else {
-                            BlockExpressionNode* nestedBlock = dynamic_cast<BlockExpressionNode*>(ifBlock->expressions[i]);
-                            if (nestedBlock) {
-                                printBlockContents(nestedBlock, out, indent + "    ");
-                            } else {
-                                out << indent << "    [Non-statement/declaration node]\n";
-                            }
-                        }
-                    }
-                } else {
-                    out << indent << "    [NULL node]\n";
-                }
-            }
+            out << indent << "[Unknown AST node]\n";
         }
-    } else {
-        out << indent << "    (null block)\n";
     }
+}
+
+void ExpressionStatementNode::print(ostream& out, const string& indent) {
+    printExprField(out, indent, "ExprStmt", expression, true);
+}
+
+void IfStatementNode::print(ostream& out, const string& indent) {
+    out << indent << "IfStmt\n";
+    printExprField(out, indent + "  ", "Cond", ifCond, true);
+    out << indent << "  Then:\n";
+    if (ifBlock) printASTNodeList(ifBlock->expressions, out, indent + "    ", "(empty block)");
+    else out << indent << "    (null block)\n";
+
     if (elsePresent) {
-        out << indent << "  Else Block:\n";
-        if (elseBlock) {
-            if (elseBlock->expressions.empty()) {
-                out << indent << "    (empty block)\n";
-            } else {
-                for (size_t i = 0; i < elseBlock->expressions.size(); i++) {
-                    if (elseBlock->expressions[i]) {
-                        StatementNode* stmt = dynamic_cast<StatementNode*>(elseBlock->expressions[i]);
-                        if (stmt) {
-                            stmt->print(out, indent + "    ");
-                        } else {
-                            DeclarationNode* decl = dynamic_cast<DeclarationNode*>(elseBlock->expressions[i]);
-                            if (decl) {
-                                ofstream tempFile("temp_member.txt");
-                                decl->print(tempFile);
-                                tempFile.close();
-                                ifstream readFile("temp_member.txt");
-                                string line;
-                                while(getline(readFile, line)) {
-                                    out << indent << "    " << line << "\n";
-                                }
-                                readFile.close();
-                                remove("temp_member.txt");
-                            } else {
-                                BlockExpressionNode* nestedBlock = dynamic_cast<BlockExpressionNode*>(elseBlock->expressions[i]);
-                                if (nestedBlock) {
-                                    printBlockContents(nestedBlock, out, indent + "    ");
-                                } else {
-                                    out << indent << "    [Non-statement/declaration node]\n";
-                                }
-                            }
-                        }
-                    } else {
-                        out << indent << "    [NULL node]\n";
-                    }
-                }
-            }
-        } else {
-            out << indent << "    (null block)\n";
-        }
+        out << indent << "  Else:\n";
+        if (elseBlock) printASTNodeList(elseBlock->expressions, out, indent + "    ", "(empty block)");
+        else out << indent << "    (null block)\n";
     }
 }
 
-void WhileStatementNode::print(ofstream& out, const string& indent) {
-    out << indent << "While Statement:\n";
-    out << indent << "  Condition:\n";
-    if (whileCond) {
-        whileCond->print(out, indent + "    ");
-        out << "\n";
-    } else {
-        out << indent << "    NULL\n";
-    }
-    out << indent << "  Block:\n";
-    if (whileBlock && !whileBlock->expressions.empty()) {
-        for (size_t i = 0; i < whileBlock->expressions.size(); i++) {
-            if (whileBlock->expressions[i]) {
-                StatementNode* stmt = dynamic_cast<StatementNode*>(whileBlock->expressions[i]);
-                if (stmt) {
-                    stmt->print(out, indent + "    ");
-                } else {
-                    DeclarationNode* decl = dynamic_cast<DeclarationNode*>(whileBlock->expressions[i]);
-                    if (decl) {
-                        ofstream tempFile("temp_member.txt");
-                        decl->print(tempFile);
-                        tempFile.close();
-                        ifstream readFile("temp_member.txt");
-                        string line;
-                        while(getline(readFile, line)) {
-                            out << indent << "    " << line << "\n";
-                        }
-                        readFile.close();
-                        remove("temp_member.txt");
-                    } else {
-                        BlockExpressionNode* nestedBlock = dynamic_cast<BlockExpressionNode*>(whileBlock->expressions[i]);
-                        if (nestedBlock) {
-                            printBlockContents(nestedBlock, out, indent + "    ");
-                        } else {
-                            out << indent << "    [Non-statement/declaration node]\n";
-                        }
-                    }
-                }
-            }
-        }
-    } else {
-        out << indent << "    (empty)\n";
-    }
+void WhileStatementNode::print(ostream& out, const string& indent) {
+    out << indent << "WhileStmt\n";
+    printExprField(out, indent + "  ", "Cond", whileCond, true);
+    out << indent << "  Body:\n";
+    if (whileBlock) printASTNodeList(whileBlock->expressions, out, indent + "    ");
+    else out << indent << "    (empty)\n";
 }
 
-void DoWhileStatementNode::print(ofstream& out, const string& indent) {
-    out << indent << "Do-While Statement:\n";
-    out << indent << "  Block:\n";
-    if (doWhileBlock && !doWhileBlock->expressions.empty()) {
-        for (size_t i = 0; i < doWhileBlock->expressions.size(); i++) {
-            if (doWhileBlock->expressions[i]) {
-                StatementNode* stmt = dynamic_cast<StatementNode*>(doWhileBlock->expressions[i]);
-                if (stmt) {
-                    stmt->print(out, indent + "    ");
-                } else {
-                    DeclarationNode* decl = dynamic_cast<DeclarationNode*>(doWhileBlock->expressions[i]);
-                    if (decl) {
-                        ofstream tempFile("temp_member.txt");
-                        decl->print(tempFile);
-                        tempFile.close();
-                        ifstream readFile("temp_member.txt");
-                        string line;
-                        while(getline(readFile, line)) {
-                            out << indent << "    " << line << "\n";
-                        }
-                        readFile.close();
-                        remove("temp_member.txt");
-                    } else {
-                        BlockExpressionNode* nestedBlock = dynamic_cast<BlockExpressionNode*>(doWhileBlock->expressions[i]);
-                        if (nestedBlock) {
-                            printBlockContents(nestedBlock, out, indent + "    ");
-                        } else {
-                            out << indent << "    [Non-statement/declaration node]\n";
-                        }
-                    }
-                }
-            }
-        }
-    } else {
-        out << indent << "    (empty)\n";
-    }
-    out << indent << "  Condition:\n";
-    if (doWhileCond) {
-        doWhileCond->print(out, indent + "    ");
-        out << "\n";
-    } else {
-        out << indent << "    NULL\n";
-    }
+void DoWhileStatementNode::print(ostream& out, const string& indent) {
+    out << indent << "DoWhileStmt\n";
+    out << indent << "  Body:\n";
+    if (doWhileBlock) printASTNodeList(doWhileBlock->expressions, out, indent + "    ");
+    else out << indent << "    (empty)\n";
+    printExprField(out, indent + "  ", "Cond", doWhileCond, true);
 }
 
-void ForStatementNode::print(ofstream& out, const string& indent) {
-    out << indent << "For Statement:\n";
+void ForStatementNode::print(ostream& out, const string& indent) {
+    out << indent << "ForStmt\n";
     out << indent << "  Init:\n";
-    if (forInits.empty()) {
-        out << indent << "    (empty)\n";
-    } else {
-        for(ASTNode* node : forInits) {
-            ExpressionStatementNode* exprStmt = dynamic_cast<ExpressionStatementNode*>(node);
-            StatementNode* stmt = dynamic_cast<StatementNode*>(node);
-            DeclarationNode* decl = dynamic_cast<DeclarationNode*>(node);
-
-            if (exprStmt) {
-                exprStmt->print(out, indent + "    ");
-            } else if (stmt) {
-                stmt->print(out, indent + "    ");
-            } else if (decl) {
-                decl->print(out);
-            } else {
-                out << indent << "    [Unknown node type]\n";
-            }
-        }
-    }
-    out << indent << "  Condition:\n";
-    if (forCond) {
-        forCond->print(out, indent + "    ");
-        out << "\n";
-    } else {
-        out << indent << "    NULL\n";
-    }
-    out << indent << "  Increment:\n";
-    if (forIncr) {
-        forIncr->print(out, indent + "    ");
-        out << "\n";
-    } else {
-        out << indent << "    NULL\n";
-    }
-    out << indent << "  Block:\n";
-    if (forBlock && !forBlock->expressions.empty()) {
-        for (size_t i = 0; i < forBlock->expressions.size(); i++) {
-            if (forBlock->expressions[i]) {
-                StatementNode* stmt = dynamic_cast<StatementNode*>(forBlock->expressions[i]);
-                if (stmt) {
-                    stmt->print(out, indent + "    ");
-                } else {
-                    DeclarationNode* decl = dynamic_cast<DeclarationNode*>(forBlock->expressions[i]);
-                    if (decl) {
-                        ofstream tempFile("temp_member.txt");
-                        decl->print(tempFile);
-                        tempFile.close();
-                        ifstream readFile("temp_member.txt");
-                        string line;
-                        while(getline(readFile, line)) {
-                            out << indent << "    " << line << "\n";
-                        }
-                        readFile.close();
-                        remove("temp_member.txt");
-                    } else {
-                        BlockExpressionNode* nestedBlock = dynamic_cast<BlockExpressionNode*>(forBlock->expressions[i]);
-                        if (nestedBlock) {
-                            printBlockContents(nestedBlock, out, indent + "    ");
-                        } else {
-                            out << indent << "    [Non-statement/declaration node]\n";
-                        }
-                    }
-                }
-            }
-        }
-    } else {
-        out << indent << "    (empty)\n";
-    }
+    printASTNodeList(forInits, out, indent + "    ");
+    printExprField(out, indent + "  ", "Cond", forCond, true);
+    printExprField(out, indent + "  ", "Incr", forIncr, true);
+    out << indent << "  Body:\n";
+    if (forBlock) printASTNodeList(forBlock->expressions, out, indent + "    ");
+    else out << indent << "    (empty)\n";
 }
 
-void ReturnStatementNode::print(ofstream& out, const string& indent) {
-    out << indent << "Return Statement:\n";
+void ReturnStatementNode::print(ostream& out, const string& indent) {
     if (retExpr) {
-        out << indent << "  Return value:\n";
-        retExpr->print(out, indent + "    ");
-        out << "\n";
+        printExprField(out, indent, "ReturnStmt", retExpr, true);
     } else {
-        out << indent << "  (void return)\n";
+        out << indent << "ReturnStmt (void)\n";
     }
 }
 
-void BreakStatementNode::print(ofstream& out, const string& indent) {
-    out << indent << "Break Statement\n";
+void BreakStatementNode::print(ostream& out, const string& indent) {
+    out << indent << "BreakStmt\n";
 }
 
-void ContinueStatementNode::print(ofstream& out, const string& indent) {
-    out << indent << "Continue Statement\n";
+void ContinueStatementNode::print(ostream& out, const string& indent) {
+    out << indent << "ContinueStmt\n";
 }
 
-void GotoStatementNode::print(ofstream& out, const string& indent) {
-    out << indent << "Goto Statement:\n";
-    out << indent << "  Label: ";
-    if (gotoId) {
-        gotoId->print(out, "");
-    } else {
-        out << "NULL";
-    }
+void GotoStatementNode::print(ostream& out, const string& indent) {
+    out << indent << "GotoStmt: ";
+    if (gotoId) gotoId->print(out, "");
+    else out << "NULL";
     out << "\n";
 }
 
-void LabelStatementNode::print(ofstream& out, const string& indent) {
-    out << indent << "Label Statement:\n";
-    out << indent << "  Label: ";
-    if (labelId) {
-        labelId->print(out, "");
-    } else {
-        out << "NULL";
-    }
+void LabelStatementNode::print(ostream& out, const string& indent) {
+    out << indent << "LabelStmt: ";
+    if (labelId) labelId->print(out, "");
+    else out << "NULL";
     out << "\n";
 }
 
-void SwitchStatementNode::print(ofstream& out, const string& indent) {
-    out << indent << "Switch Statement:\n";
-    out << indent << "  Condition:\n";
-    if (switchCond) {
-        switchCond->print(out, indent + "    ");
-        out << "\n";
-    } else {
-        out << indent << "    NULL\n";
-    }
-    out << indent << "  Block:\n";
-    if (switchBlock && !switchBlock->expressions.empty()) {
-        for (size_t i = 0; i < switchBlock->expressions.size(); i++) {
-            if (switchBlock->expressions[i]) {
-                StatementNode* stmt = dynamic_cast<StatementNode*>(switchBlock->expressions[i]);
-                if (stmt) {
-                    stmt->print(out, indent + "    ");
-                } else {
-                    DeclarationNode* decl = dynamic_cast<DeclarationNode*>(switchBlock->expressions[i]);
-                    if (decl) {
-                        ofstream tempFile("temp_member.txt");
-                        decl->print(tempFile);
-                        tempFile.close();
-                        ifstream readFile("temp_member.txt");
-                        string line;
-                        while(getline(readFile, line)) {
-                            out << indent << "    " << line << "\n";
-                        }
-                        readFile.close();
-                        remove("temp_member.txt");
-                    } else {
-                        BlockExpressionNode* nestedBlock = dynamic_cast<BlockExpressionNode*>(switchBlock->expressions[i]);
-                        if (nestedBlock) {
-                            printBlockContents(nestedBlock, out, indent + "    ");
-                        } else {
-                            out << indent << "    [Non-statement/declaration node]\n";
-                        }
-                    }
-                }
-            }
-        }
-    } else {
-        out << indent << "    (empty)\n";
-    }
+void SwitchStatementNode::print(ostream& out, const string& indent) {
+    out << indent << "SwitchStmt\n";
+    printExprField(out, indent + "  ", "Cond", switchCond, true);
+    out << indent << "  Body:\n";
+    if (switchBlock) printASTNodeList(switchBlock->expressions, out, indent + "    ");
+    else out << indent << "    (empty)\n";
 }
 
-void CaseLabelNode::print(ofstream& out, const string& indent) {
-    out << indent << "Case Label:\n";
-    if (caseExpr) {
-        out << indent << "  Expression: ";
-        caseExpr->print(out, "");
-        out << "\n";
-    } else {
-        out << indent << "  NULL\n";
-    }
+void CaseLabelNode::print(ostream& out, const string& indent) {
+    printExprField(out, indent, "CaseLabel", caseExpr, true);
 }
 
-void DefaultLabelNode::print(ofstream& out, const string& indent) {
-    out << indent << "Default Label\n";
+void DefaultLabelNode::print(ostream& out, const string& indent) {
+    out << indent << "DefaultLabel\n";
 }

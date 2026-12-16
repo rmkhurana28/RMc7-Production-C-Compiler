@@ -36,6 +36,7 @@ clean:
 	@rm -rf $(BUILD_DIR)
 
 run: all
-	./$(TARGET)
+	@echo "[RUN] $(TARGET)"
+	@./$(TARGET)
 
 .PHONY: all clean run

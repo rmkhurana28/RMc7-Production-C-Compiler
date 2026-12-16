@@ -3,7 +3,7 @@
 
 #include "ASTNode.h"
 #include <vector>
-#include <fstream>
+#include <ostream>
 #include "ExpressionNode.h"
 #include "Helper.h"
 using namespace std;
@@ -19,7 +19,7 @@ class DeclarationNode : public ASTNode {
     friend class Parser;
 public:
     virtual ~DeclarationNode() {}
-    virtual void print(ofstream& out) = 0; // Pure virtual print function
+    virtual void print(ostream& out, const string& indent = "") = 0; // Pure virtual print function
     
 protected:
     DeclarationNode() {}
@@ -50,8 +50,8 @@ private:
 public:
     VariableDeclarationNode(dataTypeHolder* type , varNameHolder* name , bool isInitBool , ExpressionNode* expr , bool isArr , short unsigned arrDimensions);
     ~VariableDeclarationNode() {}
-    void print(ofstream& out) override;
-    void printParameters(ofstream& out);
+    void print(ostream& out, const string& indent = "") override;
+    void printParameters(ostream& out, const string& indent = "");
 };
 
 class FunctionDeclarationNode : public DeclarationNode {
@@ -68,7 +68,7 @@ private:
 public:
     FunctionDeclarationNode(dataTypeHolder* retType, varNameHolder* name, vector<ParameterNode> params, bool isVar);
     ~FunctionDeclarationNode() {}
-    void print(ofstream& out) override;
+    void print(ostream& out, const string& indent = "") override;
 };
 
 class FunctionDefinitionNode : public DeclarationNode {
@@ -86,7 +86,7 @@ private:
 public:
     FunctionDefinitionNode(dataTypeHolder* retType, varNameHolder* name, vector<ParameterNode> params, bool isVar, BlockExpressionNode* body);
     ~FunctionDefinitionNode();
-    void print(ofstream& out) override;
+    void print(ostream& out, const string& indent = "") override;
 };
 
 class ForwardDeclarationNode : public DeclarationNode {
@@ -97,7 +97,7 @@ private:
 public:
     ForwardDeclarationNode(TokenType type, string tag);
     ~ForwardDeclarationNode() {}
-    void print(ofstream& out) override;
+    void print(ostream& out, const string& indent = "") override;
 };
 
 class StructDefinitionNode : public DeclarationNode {
@@ -110,7 +110,7 @@ private:
 public:
     StructDefinitionNode(bool hasTag, string tag, BlockExpressionNode* blk);
     ~StructDefinitionNode();
-    void print(ofstream& out) override;
+    void print(ostream& out, const string& indent = "") override;
 };
 
 class UnionDefinitionNode : public DeclarationNode {
@@ -123,7 +123,7 @@ private:
 public:
     UnionDefinitionNode(bool hasTag, string tag, BlockExpressionNode* blk);
     ~UnionDefinitionNode();
-    void print(ofstream& out) override;
+    void print(ostream& out, const string& indent = "") override;
 };
 
 class EnumDefinitionNode : public DeclarationNode {
@@ -136,7 +136,7 @@ private:
 public:
     EnumDefinitionNode(bool hasTag, string tag, EnumBlockExpressionNode* blk);
     ~EnumDefinitionNode();
-    void print(ofstream& out) override;
+    void print(ostream& out, const string& indent = "") override;
 };
 
 class EnumDeclarationNode : public DeclarationNode {
@@ -153,7 +153,7 @@ private:
 public:
     TypedefDeclarationNode(vector<string> tokens, varNameHolder* name);
     ~TypedefDeclarationNode() {}
-    void print(ofstream& out) override;
+    void print(ostream& out, const string& indent = "") override;
 };
 
 // ============================================================================
@@ -202,7 +202,7 @@ public:
         return declarations;
     }
     
-    void printAST(ofstream& out);
+    void printAST(ostream& out);
 };
 
 class ArrayDeclaratorNode : public ASTNode {
@@ -212,6 +212,6 @@ public:
 };
 
 // Helper function to print statements - declared here
-void printStatementsToFile(ofstream& out, const vector<StatementNode*>& statements);
+void printStatementsToFile(ostream& out, const vector<StatementNode*>& statements);
 
 #endif

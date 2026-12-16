@@ -3,7 +3,7 @@
 
 #include <string>
 #include <vector>
-#include <fstream>
+#include <ostream>
 #include "ASTNode.h"
 #include "../lexer/Token.h"
 
@@ -18,7 +18,7 @@ class dataTypeHolder;
 class ExpressionNode : public ASTNode {
 public:
     virtual ~ExpressionNode() {}
-    virtual void print(ofstream& out, const string& indent = "") const = 0;
+    virtual void print(ostream& out, const string& indent = "") const = 0;
     
 protected:
     ExpressionNode() {}
@@ -44,7 +44,7 @@ private:
 public:
     IntLiteralNode(string value);
     ~IntLiteralNode() {}
-    void print(ofstream& out, const string& indent = "") const override;
+    void print(ostream& out, const string& indent = "") const override;
 };
 
 class FloatLiteralNode : public LiteralNode {
@@ -54,7 +54,7 @@ private:
 public:
     FloatLiteralNode(string value);
     ~FloatLiteralNode() {}
-    void print(ofstream& out, const string& indent = "") const override;
+    void print(ostream& out, const string& indent = "") const override;
 };
 
 class DoubleLiteralNode : public LiteralNode {
@@ -63,7 +63,7 @@ private:
 
 public:
     DoubleLiteralNode(string value);
-    void print(ofstream& out, const string& indent = "") const override;
+    void print(ostream& out, const string& indent = "") const override;
     ~DoubleLiteralNode() {}
 };
 
@@ -73,7 +73,7 @@ private:
 
 public:
     CharLiteralNode(string value);
-    void print(ofstream& out, const string& indent = "") const override;
+    void print(ostream& out, const string& indent = "") const override;
     ~CharLiteralNode() {}
 };
 
@@ -83,7 +83,7 @@ private:
 
 public:
     StringLiteralNode(string value);
-    void print(ofstream& out, const string& indent = "") const override;
+    void print(ostream& out, const string& indent = "") const override;
     ~StringLiteralNode() {}
 };
 
@@ -92,7 +92,7 @@ private:
     bool boolLiteralValue;
 
 public:
-    void print(ofstream& out, const string& indent = "") const override;
+    void print(ostream& out, const string& indent = "") const override;
     BoolLiteralNode(bool value);
     ~BoolLiteralNode() {}
 };
@@ -106,7 +106,7 @@ private:
     string identifierName;
 
 public:
-    void print(ofstream& out, const string& indent = "") const override;
+    void print(ostream& out, const string& indent = "") const override;
     IdentifierNode(string name);
     ~IdentifierNode() {}
 };
@@ -117,7 +117,7 @@ private:
     ExpressionNode* left; // to store left AST expression node
     ExpressionNode* right; // to store right AST expression node    
 
-    void print(ofstream& out, const string& indent = "") const override;
+    void print(ostream& out, const string& indent = "") const override;
 public:
     BinaryOpNode(TokenType opToken ,ExpressionNode* left ,ExpressionNode* right);
     ~BinaryOpNode();
@@ -129,7 +129,7 @@ private:
     ExpressionNode* operand; // to store the operand AST expression node
     bool isPrefix; // true for ++x, false for x++
 
-    void print(ofstream& out, const string& indent = "") const override;
+    void print(ostream& out, const string& indent = "") const override;
 public:
     UnaryOpNode(TokenType opToken, ExpressionNode* operand, bool isPrefix);
     ~UnaryOpNode();
@@ -141,7 +141,7 @@ private:
     ExpressionNode* trueExpr; // to store the value if condition is true
     ExpressionNode* falseExpr; // to store the value if condition is false
 
-    void print(ofstream& out, const string& indent = "") const override;
+    void print(ostream& out, const string& indent = "") const override;
 public:
     TernaryOpNode(ExpressionNode* cond, ExpressionNode* trueExpr, ExpressionNode* falseExpr);
     ~TernaryOpNode();
@@ -151,7 +151,7 @@ class FunctionCallNode : public ExpressionNode {
 private:
     ExpressionNode* functionExpr; // to store function expression (can be identifier, member access, etc.)
     vector<ExpressionNode*> arguments; // to store argument expressions
-    void print(ofstream& out, const string& indent = "") const override;
+    void print(ostream& out, const string& indent = "") const override;
 
 public:
     FunctionCallNode(ExpressionNode* func, vector<ExpressionNode*> args);
@@ -162,7 +162,7 @@ class ArrayAccessNode : public ExpressionNode {
 private:
     ExpressionNode* arrayExpr; // to store array expression (can be identifier, member access, etc.)
     ExpressionNode* indexExpr; // to store index expression
-    void print(ofstream& out, const string& indent = "") const override;
+    void print(ostream& out, const string& indent = "") const override;
 
 public:
     ArrayAccessNode(ExpressionNode* array, ExpressionNode* index);
@@ -172,7 +172,7 @@ public:
 class MemberAccessNode : public ExpressionNode {
 private:
     ExpressionNode* objectExpr; // to store the struct/union expression (can be nested!)
-    void print(ofstream& out, const string& indent = "") const override;
+    void print(ostream& out, const string& indent = "") const override;
     string memberName; // to store the member name (identifier, NOT expression)
 
 public:
@@ -183,7 +183,7 @@ public:
 class PointerMemberAccessNode : public ExpressionNode {
 private:
     ExpressionNode* pointerExpr; // to store the pointer expression (can be nested!)
-    void print(ofstream& out, const string& indent = "") const override;
+    void print(ostream& out, const string& indent = "") const override;
     string memberName; // to store the member name (identifier, NOT expression)
 
 public:
@@ -193,7 +193,7 @@ public:
 
 class CastNode : public ExpressionNode {
 private:
-    void print(ofstream& out, const string& indent = "") const override;
+    void print(ostream& out, const string& indent = "") const override;
     dataTypeHolder* typeHolder; // to store the type information
     ExpressionNode* expression; // to store the expression being cast
 
@@ -206,7 +206,7 @@ class SizeofNode : public ExpressionNode {
 private:
     bool isType; // true if sizeof(type), false if sizeof(expr)
     dataTypeHolder* typeHolder; // to store type information if isType=true
-    void print(ofstream& out, const string& indent = "") const override;
+    void print(ostream& out, const string& indent = "") const override;
     ExpressionNode* expression; // to store expression if isType=false
 
 public:
@@ -218,7 +218,7 @@ public:
 class BlockExpressionNode : public ExpressionNode {
 public:
     vector<ASTNode*> expressions; // to store block of expressions/statements (e.g., {1, 2, 3} or compound statements)
-    void print(ofstream& out, const string& indent = "") const override;
+    void print(ostream& out, const string& indent = "") const override;
 
     BlockExpressionNode(vector<ASTNode*> exprs);
     ~BlockExpressionNode();
@@ -248,12 +248,12 @@ public:
 class EnumBlockExpressionNode : public ExpressionNode {
 public:
     vector<enumComponentHolder> components; // to store list of enumerators
-    void print(ofstream& out, const string& indent = "") const override;
+    void print(ostream& out, const string& indent = "") const override;
 
     EnumBlockExpressionNode(vector<enumComponentHolder> enums);
     ~EnumBlockExpressionNode();
 };
 
-
+void printExprField(ostream& out, const string& indent, const string& label, const ExpressionNode* expr, bool trailingNewline = true);
 
 #endif
