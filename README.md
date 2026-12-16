@@ -180,7 +180,7 @@ A complete reference for all supported syntax, declarators, types, operators, an
 make
 
 # Run the compiler
-./rmc7
+./build/rmc7
 
 # Clean build artifacts
 make clean
@@ -196,23 +196,26 @@ RMc7/
 │   ├── lexer/
 │   │   ├── Token.h          # Token definitions (~140 types)
 │   │   ├── Lexer.h          # Lexer interface
-│   │   ├── Lexer.cpp        # Lexer implementation (complete)
-│   │   └── Preprocessor.cpp # Preprocessor (directives, macros, conditionals, built-ins; ~97% complete)
+│   │   ├── Lexer.cc         # Lexer implementation (complete)
+│   │   └── Preprocessor.cc  # Preprocessor (directives, macros, conditionals, built-ins; ~97% complete)
 │   ├── parser/
 │   │   ├── Parser.h         # Parser interface
-│   │   ├── Parser.cpp       # Parser implementation (in progress)
+│   │   ├── Parser.cc        # Parser implementation (in progress)
 │   │   ├── Helper.h         # Type system utilities
-│   │   ├── Helper.cpp       # Type validation & typedef expansion
-│   │   ├── ASTNode.h/cpp    # Base AST node class
-│   │   ├── DeclarationNode.h/cpp    # Declaration AST nodes
-│   │   ├── ExpressionNode.h/cpp     # Expression AST nodes
-│   │   └── StatementNode.h/cpp      # Statement AST nodes
-│   └── Main.cpp             # Entry point
+│   │   ├── Helper.cc        # Type validation & typedef expansion
+│   │   ├── ASTNode.h/cc     # Base AST node class
+│   │   ├── DeclarationNode.h/cc    # Declaration AST nodes
+│   │   ├── ExpressionNode.h/cc     # Expression AST nodes
+│   │   └── StatementNode.h/cc      # Statement AST nodes
+│   ├── OutputWriter.h/cc    # Token output formatting
+│   └── Main.cc              # Entry point
+├── build/                   # Compiled binary, object files, and run output
 ├── tests/
-│   └── test_input.c         # Test C programs
+│   ├── test_input.c         # Main active test C file
+│   ├── preprocessor/        # Preprocessor header & include test fixtures
+│   └── parser/              # Parser unit & legacy tests
 ├── Makefile                 # Build automation
-├── dictionary.txt           # Character & syntax reference
-└── README.md               # This file
+└── README.md                # This file
 ```
 
 ---

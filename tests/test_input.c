@@ -2,8 +2,8 @@
 #pragma pack(1)
 #pragma GCC diagnostic ignored "-Wall"
 
-#include "tests/test_macro_header.h"
-#include "tests/tc_common.h"
+#include "tests/preprocessor/test_macro_header.h"
+#include "tests/preprocessor/tc_common.h"
 
 // 1. Object-like macros (Constants, Chaining, Recursion guard)
 #define BUFFER_SIZE 1024
@@ -138,7 +138,7 @@ int main() {
     int at_900 = __LINE__;
     char* at_900_file = __FILE__;
     int at_902_macro = A;
-#include "tests/tc_left.h"
+#include "tests/preprocessor/tc_left.h"
     int back_at_904 = 108;
 
     // J. #line + __LINE__ + __FILE__ across #if, #elif, #else, macros, and #include
@@ -159,7 +159,7 @@ int main() {
     char* after_if_file = __FILE__;
     int macro_line = GET_LINE();
     char* macro_file = GET_FILE();
-#include "tests/tc_right.h"
+#include "tests/preprocessor/tc_right.h"
     int back_after_right = __LINE__;
     char* file_after_right = __FILE__;
 
@@ -242,9 +242,9 @@ world";
     char* str_unexp = TO_STR(OBJ_LINE);
 
     // Q. Circular, missing/empty, and chained #include tests
-#include "tests/tc_ping.h"
-#include "tests/tc_mixed.h"
-#include "tests/tc_chain1.h"
+#include "tests/preprocessor/tc_ping.h"
+#include "tests/preprocessor/tc_mixed.h"
+#include "tests/preprocessor/tc_chain1.h"
 
     // R. Unsigned 64-bit arithmetic, comparisons, shifts, suffixes, and guards in #if / #elif (1.7 Part 1)
 #define BIG_HEX_U 0xFFFFFFFFFFFFFFFF
@@ -342,8 +342,8 @@ FN_CONT_DEF(z) (z + 1)
     int t_fn_cmt = FN_CMT_DEF(6);
     int t_obj_spaced = OBJ_SPACED_PARENS;
     int t_fn_define = define(7);
-#include "tests/inc_a/entry.h"
-#include "tests/inc_b/entry.h"
+#include "tests/preprocessor/inc_a/entry.h"
+#include "tests/preprocessor/inc_b/entry.h"
 
     return 0;
 }

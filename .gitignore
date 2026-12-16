@@ -1,42 +1,10 @@
-# Session summary file
-cpp_learning_session_summary.md
-dictionary.txt
-
-# CV file
-ridham_khurana_cv.txt
-
-# Output files
-output.txt
-output_tokens.txt
-
-# Compiled binaries
-rmc7
+# Build artifacts & outputs
+build/
 *.o
 
-# Build artifacts
-src/**/*.o
-src/Main.o
-src/lexer/Lexer.o
+# Local scratch, notes, CV, and untracked files
+local/
 
+# Editor / tool configs
 .vscode/
-
-insights/
-insights/rmc7_clones.json
-insights/rmc7_traffic.json
-insights/rmc7_visitors.json
-insights/rmc7_views.json
-
-
-additionalRules.md
-
-# Temporary / logs
-temp_member.txt
-test_run.log
-
-# Reports
-TESTING_REPORT.md
-
-src/known_bugs/
-
-Untitled-1
-readThisPreprocessor.md
+.claude/

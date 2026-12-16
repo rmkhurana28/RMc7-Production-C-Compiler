@@ -107,7 +107,7 @@ int main()
     }
     cout << endl;
     
-    ofstream outFile("output.txt");
+    ofstream outFile("build/output.txt");
     if (!outFile.is_open()) return 1;
     
     OutputWriter::writeTokensToFile(tokens, outFile);

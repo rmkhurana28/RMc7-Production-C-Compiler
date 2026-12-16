@@ -1,35 +1,39 @@
 CXX = g++
 CXXFLAGS = -std=c++17 -Wall -Wextra -g -I src
-TARGET = rmc7
+BUILD_DIR = build
+OBJ_DIR = $(BUILD_DIR)/obj
+TARGET = $(BUILD_DIR)/rmc7
 
-SOURCES = src/lexer/Lexer.cpp \
-          src/lexer/Preprocessor.cpp \
-          src/parser/Parser.cpp \
-          src/parser/Helper.cpp \
-          src/parser/ASTNode.cpp \
-          src/parser/DeclarationNode.cpp \
-          src/parser/DeclarationNodePrint.cpp \
-          src/parser/ExpressionNode.cpp \
-          src/parser/ExpressionNodePrint.cpp \
-          src/parser/StatementNode.cpp \
-          src/parser/StatementNodePrint.cpp \
-          src/OutputWriter.cpp \
-          src/Main.cpp
-OBJECTS = $(SOURCES:.cpp=.o)
+SOURCES = src/lexer/Lexer.cc \
+          src/lexer/Preprocessor.cc \
+          src/parser/Parser.cc \
+          src/parser/Helper.cc \
+          src/parser/ASTNode.cc \
+          src/parser/DeclarationNode.cc \
+          src/parser/DeclarationNodePrint.cc \
+          src/parser/ExpressionNode.cc \
+          src/parser/ExpressionNodePrint.cc \
+          src/parser/StatementNode.cc \
+          src/parser/StatementNodePrint.cc \
+          src/OutputWriter.cc \
+          src/Main.cc
+OBJECTS = $(patsubst src/%.cc,$(OBJ_DIR)/%.o,$(SOURCES))
 
 all: $(TARGET)
 
 $(TARGET): $(OBJECTS)
+	@mkdir -p $(dir $@)
 	@echo "[LD] $(TARGET)"
 	@$(CXX) $(CXXFLAGS) $(OBJECTS) -o $(TARGET)
 
-%.o: %.cpp
+$(OBJ_DIR)/%.o: src/%.cc
+	@mkdir -p $(dir $@)
 	@echo "[CC] $<"
 	@$(CXX) $(CXXFLAGS) -c $< -o $@
 
 clean:
 	@echo "[CLEAN]"
-	@rm -f $(OBJECTS) $(TARGET)
+	@rm -rf $(BUILD_DIR)
 
 run: all
 	./$(TARGET)
